@@ -10,3 +10,5 @@
 *.jks
 *.keystore
 .vscode
+node_modules/
+kit-e2e/dist/

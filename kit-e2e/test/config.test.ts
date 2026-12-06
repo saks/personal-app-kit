@@ -1,0 +1,147 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import {
+  createConfig,
+  MOCHA_TIMEOUT_MS,
+  parseHarness,
+  tauriServicePath,
+  type HarnessOptions,
+  type PrepareContext,
+} from "../src/config.ts";
+import { envVars, parseClockDay, parseDbFileName, parseEnvPrefix } from "../src/options.ts";
+
+let repoRoot: string;
+let binary: string;
+const saved = { ...process.env };
+
+function options(overrides: Partial<HarnessOptions> = {}): HarnessOptions {
+  return {
+    repoRoot,
+    binary: "Demo",
+    specs: ["./tests/a.spec.ts", "./tests/b.spec.ts"],
+    envPrefix: "DEMO_APP",
+    dbFileName: "demo.db",
+    clock: "2026-08-25",
+    ...overrides,
+  };
+}
+
+beforeEach(() => {
+  repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), "kit-e2e-config-"));
+  binary = path.join(repoRoot, "src-tauri", "target", "debug", process.platform === "win32" ? "Demo.exe" : "Demo");
+  fs.mkdirSync(path.dirname(binary), { recursive: true });
+  fs.writeFileSync(binary, "");
+});
+
+afterEach(() => {
+  fs.rmSync(repoRoot, { recursive: true, force: true });
+  for (const key of Object.keys(process.env)) {
+    if (!(key in saved)) {
+      delete process.env[key];
+    }
+  }
+});
+
+describe("options parsing", () => {
+  it("names the kit_db override variables from the prefix", () => {
+    assert.deepEqual(envVars(parseEnvPrefix("MY_APP")), {
+      dataDir: "MY_APP_DATA_DIR",
+      dbPath: "MY_APP_DB_PATH",
+      clock: "MY_APP_CLOCK",
+    });
+  });
+
+  it("rejects prefixes kit_core::EnvPrefix rejects", () => {
+    for (const raw of ["", "my_app", "1APP", "APP_", "A-B", "A".repeat(33)]) {
+      assert.throws(() => parseEnvPrefix(raw), /env prefix/, raw);
+    }
+    assert.equal(parseEnvPrefix("A"), "A");
+    assert.equal(parseEnvPrefix("A".repeat(32)), "A".repeat(32));
+  });
+
+  it("accepts only real YYYY-MM-DD days", () => {
+    assert.equal(parseClockDay("2028-02-29"), "2028-02-29");
+    for (const raw of ["2026-02-30", "2026-13-01", "2026-8-25", " 2026-08-25", "today"]) {
+      assert.throws(() => parseClockDay(raw), /YYYY-MM-DD/, raw);
+    }
+  });
+
+  it("wants a bare DB file name", () => {
+    assert.equal(parseDbFileName("app.db"), "app.db");
+    for (const raw of ["", ".", "..", "a/b.db", "a\\b.db"]) {
+      assert.throws(() => parseDbFileName(raw), /bare file name/, raw);
+    }
+  });
+
+  it("needs an absolute repo root, a spec and a built binary", () => {
+    assert.throws(() => parseHarness(options({ repoRoot: "relative" })), /absolute/);
+    assert.throws(() => parseHarness(options({ specs: [] })), /at least one spec/);
+    assert.throws(() => parseHarness(options({ binary: "Missing" })), /Missing.* not found/);
+  });
+
+  it("finds target/debug before src-tauri/target/debug", () => {
+    const top = path.join(repoRoot, "target", "debug", path.basename(binary));
+    fs.mkdirSync(path.dirname(top), { recursive: true });
+    fs.writeFileSync(top, "");
+    assert.equal(parseHarness(options()).binaryPath, top);
+  });
+});
+
+describe("createConfig", () => {
+  it("drives the binary through the embedded service with no retries", () => {
+    const config = createConfig(options());
+    assert.deepEqual(config.specs, ["./tests/a.spec.ts", "./tests/b.spec.ts"]);
+    assert.equal(config.maxInstances, 1);
+    assert.equal(config.connectionRetryCount, 0);
+    assert.equal(config.framework, "mocha");
+    assert.deepEqual(config.mochaOpts, { ui: "bdd", timeout: MOCHA_TIMEOUT_MS });
+    assert.deepEqual(config.capabilities, [
+      { browserName: "tauri", "tauri:options": { application: binary } },
+    ]);
+    assert.deepEqual(config.services, [
+      [tauriServicePath, { appBinaryPath: binary, driverProvider: "embedded", startTimeout: 120_000 }],
+    ]);
+    assert.ok(fs.existsSync(tauriServicePath), tauriServicePath);
+    assert.ok((config.connectionRetryTimeout ?? 0) < MOCHA_TIMEOUT_MS);
+  });
+
+  it("onPrepare sets the prefixed env before the app hook runs", async () => {
+    let seen: PrepareContext | undefined;
+    let envAtHook: Record<string, string | undefined> = {};
+    const config = createConfig(
+      options({
+        onPrepare(context) {
+          seen = context;
+          envAtHook = {
+            dataDir: process.env.DEMO_APP_DATA_DIR,
+            dbPath: process.env.DEMO_APP_DB_PATH,
+            clock: process.env.DEMO_APP_CLOCK,
+          };
+        },
+      }),
+    );
+    const onPrepare = config.onPrepare;
+    assert.equal(typeof onPrepare, "function");
+    await (onPrepare as () => Promise<void>)();
+    assert.ok(seen);
+    try {
+      assert.ok(fs.statSync(seen.dataDir).isDirectory());
+      assert.ok(path.basename(seen.dataDir).startsWith("demo_app-e2e-"));
+      assert.equal(seen.dbPath, path.join(seen.dataDir, "demo.db"));
+      assert.equal(seen.repoRoot, repoRoot);
+      assert.deepEqual(envAtHook, { dataDir: seen.dataDir, dbPath: seen.dbPath, clock: "2026-08-25" });
+    } finally {
+      fs.rmSync(seen.dataDir, { recursive: true, force: true });
+    }
+  });
+
+  it("onComplete runs the app teardown", async () => {
+    let done = false;
+    const config = createConfig(options({ onComplete: () => void (done = true) }));
+    await (config.onComplete as () => Promise<void>)();
+    assert.equal(done, true);
+  });
+});
