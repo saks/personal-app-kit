@@ -83,9 +83,9 @@ impl EnvOverrides {
 }
 
 /// Where both apps' `scripts/fetch-tursodb.sh` puts the pinned CLI, given the
-/// app's `src-tauri` manifest dir: `<manifest_dir>/../e2e/.tursodb/tursodb`.
+/// app's `src-tauri` manifest dir: `<manifest_dir>/../.tursodb/tursodb`.
 pub fn workspace_tursodb_bin(manifest_dir: &Path) -> PathBuf {
-    manifest_dir.join("../e2e/.tursodb/tursodb")
+    manifest_dir.join("../.tursodb/tursodb")
 }
 
 /// `TURSO_DB_BIN`, then `workspace`, then `~/.turso/tursodb`, then `PATH`.

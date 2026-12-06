@@ -14,7 +14,7 @@ This file is loaded in full on every turn. Keep each rule specific and in one pl
 | Release procedure | `RELEASING.md` |
 | How apps consume the kit | `README.md` |
 
-**Test-only exception to "nothing app-specific":** kit-db's local `tursodb` lookup for host tests names `TURSO_DB_BIN` (`TURSO_DB_BIN_ENV`), the `../e2e/.tursodb/tursodb` path (`workspace_tursodb_bin`) and the `./scripts/fetch-tursodb.sh` hint (`Error::TursodbNotFound`). Both apps share that layout. It is test tooling, not runtime behaviour; keep it to that.
+**Test-only exception to "nothing app-specific":** kit-db's local `tursodb` lookup for host tests names `TURSO_DB_BIN` (`TURSO_DB_BIN_ENV`), the `../.tursodb/tursodb` path (`workspace_tursodb_bin`) and the `./scripts/fetch-tursodb.sh` hint (`Error::TursodbNotFound`). Both apps share that layout. It is test tooling, not runtime behaviour; keep it to that.
 
 Each new crate sets `version.workspace = true` (and the other `*.workspace` keys) plus `[lints] workspace = true`. Add a row to the crate table in `README.md` in the same change.
 

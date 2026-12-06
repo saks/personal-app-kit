@@ -56,12 +56,9 @@ fn override_names_come_from_the_prefix() {
 }
 
 #[test]
-fn workspace_tursodb_bin_is_under_e2e() {
+fn workspace_tursodb_bin_is_under_repo_root() {
     let path = workspace_tursodb_bin(Path::new("/repo/src-tauri"));
-    assert_eq!(
-        path,
-        PathBuf::from("/repo/src-tauri/../e2e/.tursodb/tursodb")
-    );
+    assert_eq!(path, PathBuf::from("/repo/src-tauri/../.tursodb/tursodb"));
 }
 
 fn touch(path: &Path) {
@@ -89,7 +86,7 @@ fn find_tursodb_prefers_existing_override() {
 #[test]
 fn find_tursodb_rejects_missing_override() {
     let dir = tempfile::tempdir().unwrap();
-    let workspace = dir.path().join("e2e/.tursodb/tursodb");
+    let workspace = dir.path().join(".tursodb/tursodb");
     touch(&workspace);
     let missing = dir.path().join("missing");
     let err =
@@ -103,7 +100,7 @@ fn find_tursodb_rejects_missing_override() {
 #[test]
 fn find_tursodb_blank_override_uses_workspace() {
     let dir = tempfile::tempdir().unwrap();
-    let workspace = dir.path().join("e2e/.tursodb/tursodb");
+    let workspace = dir.path().join(".tursodb/tursodb");
     touch(&workspace);
     let found = find_tursodb_bin_in(Some("   "), None, None, &workspace).unwrap();
     assert_eq!(found.as_deref(), Some(workspace.as_path()));
@@ -144,7 +141,7 @@ fn find_tursodb_uses_home_then_path() {
 fn missing_tursodb_error_names_the_test_and_the_fetch_script() {
     let err = Error::TursodbNotFound {
         test: "cdc_round_trip".into(),
-        workspace: PathBuf::from("/repo/e2e/.tursodb/tursodb"),
+        workspace: PathBuf::from("/repo/.tursodb/tursodb"),
     };
     let msg = err.to_string();
     assert!(
@@ -152,7 +149,7 @@ fn missing_tursodb_error_names_the_test_and_the_fetch_script() {
         "{msg}"
     );
     assert!(msg.contains("TURSO_DB_BIN unset"), "{msg}");
-    assert!(msg.contains("/repo/e2e/.tursodb/tursodb"), "{msg}");
+    assert!(msg.contains("/repo/.tursodb/tursodb"), "{msg}");
     assert!(msg.contains("~/.turso/tursodb"), "{msg}");
     assert!(msg.contains("PATH"), "{msg}");
     assert!(msg.contains("scripts/fetch-tursodb.sh"), "{msg}");
