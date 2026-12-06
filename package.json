@@ -31,7 +31,7 @@
     "prepare": "npm run build",
     "lint": "oxlint --deny-warnings kit-e2e",
     "typecheck": "tsc -p kit-e2e/tsconfig.json",
-    "test": "node --test \"kit-e2e/test/*.test.ts\"",
+    "test": "node --test --test-timeout=60000 \"kit-e2e/test/*.test.ts\"",
     "check": "npm run lint && npm run typecheck && TZ=UTC npm test && TZ=Pacific/Auckland npm test"
   },
   "peerDependencies": {

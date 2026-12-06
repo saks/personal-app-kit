@@ -54,6 +54,7 @@ npm cannot install a sub-directory of a git repo, so the kit root is the npm pac
 The app also lists the peer dependencies it already uses (`@wdio/globals`, `@wdio/native-types`, `@wdio/tauri-service`, plus `@wdio/cli`, `@wdio/local-runner`, `@wdio/mocha-framework`, `@wdio/spec-reporter`). npm builds the package from the tag on install (`prepare` runs `tsc`); nothing is copied into the app.
 
 - npm 12 refuses git dependencies by default. Add `allow-git=root` to `e2e/.npmrc`. On a tag bump, edit the ref and run `npm install --allow-git=all` once to rewrite the lockfile; `npm ci` then works with `allow-git=root`.
+- The lockfile records the resolved URL as `git+ssh://git@github.com/saks/personal-app-kit.git#<sha>`. The repo is public, and npm 11/12 fetch that over HTTPS with no SSH key or token (see the spike on saks/personal-app-kit#36). A git `url."https://github.com/".insteadOf` rewrite (for both `ssh://git@github.com/` and `git@github.com:`) or a token is still needed if the repo is later made private, or if a tool honours the SSH URL in the lockfile instead of going through npm.
 - `tsconfig.json`: `"module"` / `"moduleResolution": "NodeNext"` (the package uses `exports` subpaths), `"skipLibCheck": true` (WDIO's own typings need it), and `"types": ["node", "@wdio/globals/types", "@wdio/mocha-framework"]` for the specs.
 - oxlint skips `node_modules/` through the app's `.gitignore`.
 
@@ -78,7 +79,7 @@ export const config = createConfig({
 });
 ```
 
-Specs import the helpers from `@saks/kit-e2e/dom`, `@saks/kit-e2e/viewport` and `@saks/kit-e2e/clock`.
+Specs import the helpers from `@saks/kit-e2e/dom`, `@saks/kit-e2e/viewport` and `@saks/kit-e2e/clock`. The `/dom` helpers look up elements by `data-testid` (`textOf`, `waitForText`, `clickTestId`, `setControl`, and `clickButtonByText` when a root id is passed); the app's UI needs those attributes. After a successful run the kit removes the temp data dir once the app's `onComplete` has finished; a failed run leaves it in place and logs the path, so the DB can be inspected.
 
 ## Releases
 
@@ -97,7 +98,7 @@ make check   # tests-in-tests.rs and no-allow(dead_code) checks, fmt --check,
 `make check` is the gate. GitHub Actions is off on purpose. It stays Node-free: the npm package is checked with its own command (Node 24+, npm 11+):
 
 ```bash
-npm ci && npm run check   # oxlint --deny-warnings, tsc --noEmit, node --test under TZ=UTC and TZ=Pacific/Auckland
+npm ci && npm run check   # oxlint --deny-warnings, tsc --noEmit, node --test --test-timeout=60000 under TZ=UTC and TZ=Pacific/Auckland
 ```
 
 ## Hard rules

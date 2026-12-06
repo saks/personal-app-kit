@@ -40,7 +40,7 @@ Each new crate sets `version.workspace = true` (and the other `*.workspace` keys
 make check   # layout checks, fmt --check, clippy -D warnings (host + wasm32), cargo test, cargo doc -D warnings (host + wasm32)
 ```
 
-`make check` is the gate; format before claiming done. It stays Node-free: never add npm, Node, oxlint or tsc to a `make` target. The npm package is checked separately with `npm ci && npm run check` (lint, typecheck, `node --test` under `TZ=UTC` and `TZ=Pacific/Auckland`). Clippy (host + wasm32) and tests run with `--all-features`, so code behind a feature such as `yew` is gated too. GitHub Actions is off on purpose; do not add workflows. Every test run is time-bounded (`TEST_TIMEOUT_S`). A change that alters a public API also needs the matching adoption issue or PR in each app.
+`make check` is the gate; format before claiming done. It stays Node-free: never add npm, Node, oxlint or tsc to a `make` target. The npm package is checked separately with `npm ci && npm run check` (lint, typecheck, `node --test --test-timeout=60000` under `TZ=UTC` and `TZ=Pacific/Auckland`). Clippy (host + wasm32) and tests run with `--all-features`, so code behind a feature such as `yew` is gated too. GitHub Actions is off on purpose; do not add workflows. Every test run is time-bounded (`TEST_TIMEOUT_S` for cargo, `--test-timeout=60000` for the npm self-tests). A change that alters a public API also needs the matching adoption issue or PR in each app.
 
 ## Git
 

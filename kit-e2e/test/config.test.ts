@@ -138,10 +138,61 @@ describe("createConfig", () => {
     }
   });
 
-  it("onComplete runs the app teardown", async () => {
-    let done = false;
-    const config = createConfig(options({ onComplete: () => void (done = true) }));
-    await (config.onComplete as () => Promise<void>)();
-    assert.equal(done, true);
+  it("onComplete runs the app teardown, then removes the temp dir on success", async () => {
+    let seen: PrepareContext | undefined;
+    let hookSawDir = false;
+    const config = createConfig(
+      options({
+        onPrepare(context) {
+          seen = context;
+        },
+        onComplete(context) {
+          hookSawDir = fs.statSync(context.dataDir).isDirectory();
+        },
+      }),
+    );
+    await (config.onPrepare as () => Promise<void>)();
+    assert.ok(seen);
+    await (config.onComplete as (exitCode: number) => Promise<void>)(0);
+    assert.equal(hookSawDir, true);
+    assert.equal(fs.existsSync(seen.dataDir), false);
+  });
+
+  it("keeps the temp dir after a failed run so it can be inspected", async () => {
+    let seen: PrepareContext | undefined;
+    const config = createConfig(options({ onPrepare(context) { seen = context; } }));
+    await (config.onPrepare as () => Promise<void>)();
+    assert.ok(seen);
+    try {
+      await (config.onComplete as (exitCode: number) => Promise<void>)(1);
+      assert.equal(fs.statSync(seen.dataDir).isDirectory(), true);
+    } finally {
+      fs.rmSync(seen.dataDir, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps the temp dir if the app onComplete hook throws", async () => {
+    let seen: PrepareContext | undefined;
+    const config = createConfig(
+      options({
+        onPrepare(context) {
+          seen = context;
+        },
+        onComplete() {
+          throw new Error("sidecar stop failed");
+        },
+      }),
+    );
+    await (config.onPrepare as () => Promise<void>)();
+    assert.ok(seen);
+    try {
+      await assert.rejects(
+        (config.onComplete as (exitCode: number) => Promise<void>)(0),
+        /sidecar stop failed/,
+      );
+      assert.equal(fs.statSync(seen.dataDir).isDirectory(), true);
+    } finally {
+      fs.rmSync(seen.dataDir, { recursive: true, force: true });
+    }
   });
 });

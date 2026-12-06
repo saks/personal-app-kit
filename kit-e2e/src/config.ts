@@ -16,7 +16,7 @@ import {
   type EnvVars,
 } from "./options.ts";
 
-/** What the app's `onPrepare` gets: the temp data dir is made and the env vars are set. */
+/** The temp session the kit sets up in `onPrepare` and passes to the app hooks. */
 export type PrepareContext = {
   repoRoot: string;
   dataDir: string;
@@ -40,8 +40,8 @@ export type HarnessOptions = {
   clock: string;
   /** App seeding after the env is set and before the app starts (e.g. its `e2e-prep` bin). */
   onPrepare?: (context: PrepareContext) => void | Promise<void>;
-  /** App teardown after the run (e.g. stopping a sidecar it started in `onPrepare`). */
-  onComplete?: () => void | Promise<void>;
+  /** App teardown after the run (e.g. stopping a sidecar it started in `onPrepare`). The kit then removes the temp data dir on a successful run. */
+  onComplete?: (context: PrepareContext) => void | Promise<void>;
 };
 
 /** {@link HarnessOptions} after parsing: every field is valid from here on. */
@@ -95,14 +95,17 @@ function describeArgs(args: unknown[]): string {
  * The WDIO config for a debug Tauri binary driven through the in-app WebDriver plugin
  * (`driverProvider: "embedded"`). `onPrepare` makes a temp data dir, sets
  * `<PREFIX>_DATA_DIR`, `<PREFIX>_DB_PATH` and `<PREFIX>_CLOCK` for the app process, then
- * runs the app's hook. A failed test logs the last WebDriver command and whether it returned,
- * so a webview stall reads differently from a slow test.
+ * runs the app's hook. After the app's `onComplete`, the temp data dir is removed when the run
+ * exits 0. On a failed run (or if the app hook throws) it is left in place, and the path is
+ * logged, so the DB can be inspected. A failed test also logs the last WebDriver command and
+ * whether it returned, so a webview stall reads differently from a slow test.
  */
 export function createConfig(options: HarnessOptions): WdioTauriConfig {
   const harness = parseHarness(options);
   const env = envVars(harness.prefix);
   // Per worker: the last WebDriver command, for timeout diagnostics.
   let lastCommand: LastCommand | undefined;
+  let session: PrepareContext | undefined;
   return {
     runner: "local",
     specs: harness.specs,
@@ -141,7 +144,8 @@ export function createConfig(options: HarnessOptions): WdioTauriConfig {
       process.env[env.dbPath] = dbPath;
       process.env[env.clock] = harness.clock;
       e2eLog(`temp dir ${dataDir}, ${env.clock}=${harness.clock}`);
-      await harness.onPrepare?.({ repoRoot: harness.repoRoot, dataDir, dbPath, env });
+      session = { repoRoot: harness.repoRoot, dataDir, dbPath, env };
+      await harness.onPrepare?.(session);
     },
     beforeCommand(commandName: string, args: unknown[]) {
       lastCommand = { name: commandName, args: describeArgs(args), startedAt: Date.now() };
@@ -168,8 +172,25 @@ export function createConfig(options: HarnessOptions): WdioTauriConfig {
         `"${test.title}" failed after ${result.duration}ms; last WebDriver command ${lastCommand.name} ${lastCommand.args} (${state})`,
       );
     },
-    async onComplete() {
-      await harness.onComplete?.();
+    async onComplete(exitCode: number) {
+      let hookError: unknown;
+      try {
+        if (session) {
+          await harness.onComplete?.(session);
+        }
+      } catch (err) {
+        hookError = err;
+      }
+      if (session) {
+        if (exitCode !== 0 || hookError) {
+          e2eLog(`keeping temp dir ${session.dataDir} after a failed run, for debugging`);
+        } else {
+          fs.rmSync(session.dataDir, { recursive: true, force: true });
+        }
+      }
+      if (hookError) {
+        throw hookError;
+      }
     },
   };
 }
