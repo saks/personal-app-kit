@@ -4,6 +4,17 @@ All kit crates share one version (see `RELEASING.md`). Newest first.
 
 This file starts with the first release. Earlier work is in the git history and the merged PRs.
 
+## v0.2.1
+
+- New npm package `@saks/kit-e2e` (root `package.json`, sources in `kit-e2e/`): the shared WebdriverIO harness, extracted from octo-budget-rs `e2e/` (saks/personal-app-kit#36). `createConfig({ repoRoot, binary, specs, envPrefix, dbFileName, clock, onPrepare?, onComplete? })` parses its options once (env prefix by `kit_core::EnvPrefix` rules, real `YYYY-MM-DD` clock, bare DB file name) and returns the WDIO config: embedded `tauri-service` stub (no `tauri-driver`), temp data dir with `<PREFIX>_DATA_DIR` / `_DB_PATH` / `_CLOCK` set before the app hook (removed after a successful `onComplete`; kept, and the path logged, after a failed run so the DB can be inspected), mocha 120 s / waitfor 20 s / connection 30 s with no retries, and last-WebDriver-command diagnostics on a failed test. Also `findBinary`, `findTursodb` (`TURSO_DB_BIN`, `<repo>/.tursodb/tursodb`, `~/.turso/tursodb`, `PATH`, as `kit_db::paths`) and the in-worker helpers `@saks/kit-e2e/dom`, `/viewport`, `/clock`. Not extracted: page objects, fixtures, `readCommentHits`, OB's sync sidecar, `form-overlay`, `overlay-scroll`. No Rust change; `make check` stays Node-free.
+
+  Migration (optional; saks/sickness_tracker#182 adopts it first):
+
+  1. `e2e/package.json`: `"@saks/kit-e2e": "github:saks/personal-app-kit#v0.2.1"` next to the app's WDIO devDependencies (`@wdio/globals`, `@wdio/native-types`, `@wdio/tauri-service` are peers).
+  2. `e2e/.npmrc`: `allow-git=root` (npm 12 refuses git dependencies by default). A later tag bump: edit the ref, run `npm install --allow-git=all` once, commit the lockfile. The lockfile records `git+ssh://git@github.com/saks/personal-app-kit.git#<sha>`; npm 11/12 fetch the public repo over HTTPS with no SSH key. A `url."https://github.com/".insteadOf` rewrite (for `ssh://git@github.com/` and `git@github.com:`) or a token is needed if the repo is later private, or if a tool honours that SSH URL.
+  3. `e2e/tsconfig.json`: `module` / `moduleResolution` `NodeNext`, `skipLibCheck: true`, `types: ["node", "@wdio/globals/types", "@wdio/mocha-framework"]`.
+  4. Replace the generic parts of `wdio.conf.ts` with `createConfig`, keep the app's seeding in `onPrepare`, delete the app's copies of `tauri-service.js`, `findTursodb`, `dom` / `viewport` / `clock`, and import those from the package.
+
 ## v0.2.0
 
 - **Breaking:** kit-db: the local `tursodb` convention moves from `<repo>/e2e/.tursodb/tursodb` to `<repo>/.tursodb/tursodb`. `workspace_tursodb_bin(manifest_dir)` returns `<manifest_dir>/../.tursodb/tursodb`; the old path is no longer looked at (no fallback). The lookup order is unchanged: `TURSO_DB_BIN`, then that path, then `~/.turso/tursodb`, then `PATH`. The CLI is used by host sync tests as well as e2e, so it no longer lives under `e2e/` (saks/personal-app-kit#35). Apps on `v0.1.1` keep working until they adopt this tag.

@@ -17,6 +17,12 @@ Plan and decisions: [sickness_tracker#87](https://github.com/saks/sickness_track
 | `kit-ui` | host + wasm | Logic-only UI hooks, no markup: overlay stack (`use_overlay_host`, `use_overlay_keys`, `OverlayClose`, portals, topmost-only Escape and Tab wrap), Android Back as the topmost overlay's Escape (`claim_android_back`), IME inset `keyboard::bind`, `pull_refresh` (`pull_offset`, `should_trigger`, `bind`), injected warn sink `set_warn` |
 | `tauri-plugin-kit-android` | Android (host for tests; empty on wasm) | Shared WorkManager background-sync job: `SyncWorker` Kotlin library (linked into the app's Gradle build by `build.rs`), `background_sync!(fn() -> BackgroundSync)`, `lib_name!` (compile-time checked), `enqueue() -> Result<(), EnqueueError>`, `WorkerResult`, optional `init_logs`. JNI symbol fixed by the kit's package. Device test steps: `docs/android-background-sync-device-test.md` |
 
+## npm package
+
+| Package | Where | What it is |
+|---|---|---|
+| `@saks/kit-e2e` | `kit-e2e/` (root `package.json`) | Shared WebdriverIO harness for desktop e2e against a debug Tauri binary built with the in-app WebDriver plugin: `createConfig` (WDIO config factory: temp data dir, `<PREFIX>_DATA_DIR` / `_DB_PATH` / `_CLOCK`, timeouts, no connection retries, last-WebDriver-command diagnostics, optional app `onPrepare` / `onComplete`), the embedded `tauri-service` stub (no external `tauri-driver`), `findBinary`, `findTursodb` (same order as `kit_db::paths`), and in-worker helpers `@saks/kit-e2e/dom`, `/viewport`, `/clock`. No page objects, fixtures or specs |
+
 Every directory under `crates/` is a workspace member. Nothing app-specific is baked into a crate: URLs, env-var prefixes, log tags, storage keys and timings are typed config the app passes in. Exception: `kit-ui` keys on a DOM contract both apps share: `#form-overlay-root`, `[data-overlay-host]`, `.record-form button`, `.record-field` and the `--ime-bottom` CSS variable.
 
 ## Using it from an app
@@ -35,6 +41,46 @@ While a kit PR is still open, an app PR may point at `branch = "<kit-branch>"` t
 
 The repo is private, so cargo needs git credentials on every machine that builds the app, including the Android Gradle → cargo build (`net.git-fetch-with-cli = true` plus a token).
 
+## Using the e2e harness from an app
+
+npm cannot install a sub-directory of a git repo, so the kit root is the npm package. In the app's `e2e/package.json`, pin it by tag like the crates (the app's `package-lock.json` records the commit):
+
+```json
+"devDependencies": {
+  "@saks/kit-e2e": "github:saks/personal-app-kit#v0.2.1"
+}
+```
+
+The app also lists the peer dependencies it already uses (`@wdio/globals`, `@wdio/native-types`, `@wdio/tauri-service`, plus `@wdio/cli`, `@wdio/local-runner`, `@wdio/mocha-framework`, `@wdio/spec-reporter`). npm builds the package from the tag on install (`prepare` runs `tsc`); nothing is copied into the app.
+
+- npm 12 refuses git dependencies by default. Add `allow-git=root` to `e2e/.npmrc`. On a tag bump, edit the ref and run `npm install --allow-git=all` once to rewrite the lockfile; `npm ci` then works with `allow-git=root`.
+- The lockfile records the resolved URL as `git+ssh://git@github.com/saks/personal-app-kit.git#<sha>`. The repo is public, and npm 11/12 fetch that over HTTPS with no SSH key or token (see the spike on saks/personal-app-kit#36). A git `url."https://github.com/".insteadOf` rewrite (for both `ssh://git@github.com/` and `git@github.com:`) or a token is still needed if the repo is later made private, or if a tool honours the SSH URL in the lockfile instead of going through npm.
+- `tsconfig.json`: `"module"` / `"moduleResolution": "NodeNext"` (the package uses `exports` subpaths), `"skipLibCheck": true` (WDIO's own typings need it), and `"types": ["node", "@wdio/globals/types", "@wdio/mocha-framework"]` for the specs.
+- oxlint skips `node_modules/` through the app's `.gitignore`.
+
+```ts
+// e2e/wdio.conf.ts
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { createConfig } from "@saks/kit-e2e";
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+export const config = createConfig({
+  repoRoot,
+  binary: "MyApp", // target/debug/MyApp or src-tauri/target/debug/MyApp
+  specs: ["./tests/home.spec.ts"],
+  envPrefix: "MY_APP", // MY_APP_DATA_DIR, MY_APP_DB_PATH, MY_APP_CLOCK
+  dbFileName: "app.db",
+  clock: "2026-08-25",
+  onPrepare({ dataDir, dbPath }) {
+    // the app's own seeding, e.g. its e2e-prep bin
+  },
+});
+```
+
+Specs import the helpers from `@saks/kit-e2e/dom`, `@saks/kit-e2e/viewport` and `@saks/kit-e2e/clock`. The `/dom` helpers look up elements by `data-testid` (`textOf`, `waitForText`, `clickTestId`, `setControl`, and `clickButtonByText` when a root id is passed); the app's UI needs those attributes. After a successful run the kit removes the temp data dir once the app's `onComplete` has finished; a failed run leaves it in place and logs the path, so the DB can be inspected.
+
 ## Releases
 
 See [RELEASING.md](RELEASING.md). In short: one lockstep version for all crates, a tag `vX.Y.Z` only after `make check` passes and @saks merges, and **a breaking change always means a new tag**. A pushed tag is never moved or deleted.
@@ -49,7 +95,11 @@ make check   # tests-in-tests.rs and no-allow(dead_code) checks, fmt --check,
              # cargo doc -D warnings on host and wasm32-unknown-unknown
 ```
 
-`make check` is the gate. GitHub Actions is off on purpose.
+`make check` is the gate. GitHub Actions is off on purpose. It stays Node-free: the npm package is checked with its own command (Node 24+, npm 11+):
+
+```bash
+npm ci && npm run check   # oxlint --deny-warnings, tsc --noEmit, node --test --test-timeout=60000 under TZ=UTC and TZ=Pacific/Auckland
+```
 
 ## Hard rules
 

@@ -11,6 +11,7 @@ This file is loaded in full on every turn. Keep each rule specific and in one pl
 | A crate | `crates/<name>/`. Every directory there is a member; do not edit `members` |
 | Shared version, edition, lints, dependency versions | root `Cargo.toml` (`[workspace.package]`, `[workspace.lints]`, `[workspace.dependencies]`) |
 | Unit tests | `foo/tests.rs` next to `foo.rs`, or `tests.rs` next to `lib.rs` / `mod.rs`. The parent declares `#[cfg(test)] mod tests;`. `scripts/check-unit-tests.sh` enforces it |
+| The e2e npm package `@saks/kit-e2e` | root `package.json` + `kit-e2e/` (`src/`, `test/`). Not under `crates/`. Same rules: nothing app-specific (names come from the env prefix), no page objects or fixtures |
 | Release procedure | `RELEASING.md` |
 | How apps consume the kit | `README.md` |
 
@@ -39,7 +40,7 @@ Each new crate sets `version.workspace = true` (and the other `*.workspace` keys
 make check   # layout checks, fmt --check, clippy -D warnings (host + wasm32), cargo test, cargo doc -D warnings (host + wasm32)
 ```
 
-`make check` is the gate; format before claiming done. Clippy (host + wasm32) and tests run with `--all-features`, so code behind a feature such as `yew` is gated too. GitHub Actions is off on purpose; do not add workflows. Every test run is time-bounded (`TEST_TIMEOUT_S`). A change that alters a public API also needs the matching adoption issue or PR in each app.
+`make check` is the gate; format before claiming done. It stays Node-free: never add npm, Node, oxlint or tsc to a `make` target. The npm package is checked separately with `npm ci && npm run check` (lint, typecheck, `node --test --test-timeout=60000` under `TZ=UTC` and `TZ=Pacific/Auckland`). Clippy (host + wasm32) and tests run with `--all-features`, so code behind a feature such as `yew` is gated too. GitHub Actions is off on purpose; do not add workflows. Every test run is time-bounded (`TEST_TIMEOUT_S` for cargo, `--test-timeout=60000` for the npm self-tests). A change that alters a public API also needs the matching adoption issue or PR in each app.
 
 ## Git
 
