@@ -4,6 +4,18 @@ All kit crates share one version (see `RELEASING.md`). Newest first.
 
 This file starts with the first release. Earlier work is in the git history and the merged PRs.
 
+## v0.2.3
+
+- `@saks/kit-e2e`: pin the WDIO stack to the exact versions `@wdio/tauri-service@1.5.1` requires, so an app that depends only on `@saks/kit-e2e` gets one `@wdio/globals@9.31.3` and one `webdriverio@9.31.9` (saks/personal-app-kit#42). No public kit-e2e API change; no Rust API change; `make check` stays Node-free.
+
+  - Exact pins (no carets) in `dependencies` and `peerDependencies`: `@wdio/cli@9.31.9`, `@wdio/globals@9.31.3`, `@wdio/local-runner@9.31.9`, `@wdio/mocha-framework@9.31.9`, `@wdio/native-types@2.6.1`, `@wdio/spec-reporter@9.31.2`, `@wdio/tauri-service@1.5.1`, and `webdriverio@9.31.9` (now a direct dependency). A caret on `@wdio/globals` (`^9.31.3`) resolved to 9.33.1 and left a nested 9.31.3 under tauri-service; pinning only `@wdio/globals` still left a split `webdriverio` / `@wdio/cli`.
+  - The suggested app `"@wdio/globals": "$@wdio/globals"` override is dropped: it only retargets when the app itself lists `@wdio/globals`. `expect-webdriverio@^6` now matches `@wdio/globals@9.31.3`'s peer (the v0.2.2 conflict with peer `^7` came from 9.33.1). Remaining audit overrides stay optional at the app root if `npm audit` still needs them.
+
+  Migration (from v0.2.2):
+
+  1. Bump the app pin to `v0.2.3`.
+  2. Drop the `$` `@wdio/globals` override and any workaround direct `@wdio/globals` (or other WDIO) dependency added to force a single copy. Do not add direct `@wdio/*` or `webdriverio` deps with caret ranges.
+
 ## v0.2.2
 
 - `@saks/kit-e2e` ergonomics from the first ST run (saks/personal-app-kit#39). No Rust API change; `make check` stays Node-free.
