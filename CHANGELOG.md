@@ -4,6 +4,17 @@ All kit crates share one version (see `RELEASING.md`). Newest first.
 
 This file starts with the first release. Earlier work is in the git history and the merged PRs.
 
+## v0.2.0
+
+- **Breaking:** kit-db: the local `tursodb` convention moves from `<repo>/e2e/.tursodb/tursodb` to `<repo>/.tursodb/tursodb`. `workspace_tursodb_bin(manifest_dir)` returns `<manifest_dir>/../.tursodb/tursodb`; the old path is no longer looked at (no fallback). The lookup order is unchanged: `TURSO_DB_BIN`, then that path, then `~/.turso/tursodb`, then `PATH`. The CLI is used by host sync tests as well as e2e, so it no longer lives under `e2e/` (saks/personal-app-kit#35). Apps on `v0.1.1` keep working until they adopt this tag.
+
+  Migration: in the same PR that bumps the kit tag to `v0.2.0`, each app:
+
+  1. changes its `scripts/fetch-tursodb.sh` to install the pinned CLI at `<repo>/.tursodb/tursodb` (and to find it there);
+  2. replaces `e2e/.tursodb/` with `.tursodb/` in its `.gitignore`;
+  3. updates any doc, Makefile rule or e2e script that names `e2e/.tursodb`;
+  4. re-runs the fetch script (or deletes the old `e2e/.tursodb/` and fetches again) so the binary is at the new path.
+
 ## v0.1.1
 
 - kit-sync: no follow-up run after a failed sync, as in sickness_tracker. When an automatic run fails, the flight ends and the trigger queued behind it is dropped; the retry (or the next event) makes the next attempt. Before, the queued trigger ran right away, failed again offline, and the backoff counted the failure twice (first retry at 15 s instead of 5 s). Successful runs still drain the queue, including engine-requested follow-ups. No API change (saks/personal-app-kit#33).
