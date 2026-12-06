@@ -4,6 +4,25 @@ All kit crates share one version (see `RELEASING.md`). Newest first.
 
 This file starts with the first release. Earlier work is in the git history and the merged PRs.
 
+## v0.2.2
+
+- `@saks/kit-e2e` ergonomics from the first ST run (saks/personal-app-kit#39). No Rust API change; `make check` stays Node-free.
+
+  - One `Clock` type (`{ year, month, day, hour }`) for `createConfig` and `pinLocalClock`. `parseClock` / `clockDay` validate a real Gregorian day and hour 0–23. A string `clock` (that day at hour 0) and the four-number `pinLocalClock` still work.
+  - `@saks/kit-e2e/dom` exports `testIdSelector`, `byTestId` (the WDIO element) and `countTestId`, next to `clickTestId`.
+  - `runSeedBin` and optional `createConfig({ seed: { bin } })`, run after the prefix env is set and before the app's `onPrepare`. `onPrepare` remains for extra hooks.
+  - The WDIO stack (`@wdio/cli`, `@wdio/local-runner`, `@wdio/mocha-framework`, `@wdio/spec-reporter`, and the previous peers) is now in `dependencies` as well as `peerDependencies`, so an app can depend only on `@saks/kit-e2e`. A `wdio` bin forwards to the CLI. npm `overrides` still cannot travel from a git dependency; they belong in the app's root `package.json` if `npm audit` still needs them. Best-effort: the kit also depends on the patched ranges those overrides currently force, except `expect-webdriverio@^6` which conflicts with current `@wdio/globals` (peer `^7`).
+  - Capabilities set `browserVersion: "e2e"` so the spec reporter prints `RUNNING in tauri e2e` instead of `RUNNING in undefined`.
+  - `onComplete` removes a copy of the temp `dataDir` taken before any app hook, so a hook that mutates `context.dataDir` cannot retarget the cleanup.
+  - Per-spec `reseed` is not shipped: restarting the embedded Tauri process mid-run would require patching `@wdio/tauri-service` or reimplementing its driver (report on #39). `runSeedBin` / `seed` cover the one-shot path.
+
+  Migration (from v0.2.1):
+
+  1. Prefer one `Clock` object shared by `createConfig({ clock })` and `pinLocalClock(clock)`.
+  2. Import `byTestId` / `countTestId` from `@saks/kit-e2e/dom` and delete the app copies.
+  3. Replace hand-rolled `execFileSync(findBinary(..., "e2e-prep"), ...)` with `seed: { bin: "e2e-prep" }`.
+  4. WDIO packages may be dropped from the app's `devDependencies` (keep `oxlint`, `typescript`, `@types/node`). `overrides` still live only in the app if audit needs them.
+
 ## v0.2.1
 
 - New npm package `@saks/kit-e2e` (root `package.json`, sources in `kit-e2e/`): the shared WebdriverIO harness, extracted from octo-budget-rs `e2e/` (saks/personal-app-kit#36). `createConfig({ repoRoot, binary, specs, envPrefix, dbFileName, clock, onPrepare?, onComplete? })` parses its options once (env prefix by `kit_core::EnvPrefix` rules, real `YYYY-MM-DD` clock, bare DB file name) and returns the WDIO config: embedded `tauri-service` stub (no `tauri-driver`), temp data dir with `<PREFIX>_DATA_DIR` / `_DB_PATH` / `_CLOCK` set before the app hook (removed after a successful `onComplete`; kept, and the path logged, after a failed run so the DB can be inspected), mocha 120 s / waitfor 20 s / connection 30 s with no retries, and last-WebDriver-command diagnostics on a failed test. Also `findBinary`, `findTursodb` (`TURSO_DB_BIN`, `<repo>/.tursodb/tursodb`, `~/.turso/tursodb`, `PATH`, as `kit_db::paths`) and the in-worker helpers `@saks/kit-e2e/dom`, `/viewport`, `/clock`. Not extracted: page objects, fixtures, `readCommentHits`, OB's sync sidecar, `form-overlay`, `overlay-scroll`. No Rust change; `make check` stays Node-free.

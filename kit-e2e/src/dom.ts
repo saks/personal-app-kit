@@ -1,4 +1,22 @@
-import { browser } from "@wdio/globals";
+import { $, $$, browser } from "@wdio/globals";
+
+/** `[data-testid="…"]`. Throws if `id` is empty or contains a double quote. */
+export function testIdSelector(id: string): string {
+  if (id === "" || id.includes('"')) {
+    throw new Error(`test id ${JSON.stringify(id)} must be a non-empty string without a double quote`);
+  }
+  return `[data-testid="${id}"]`;
+}
+
+/** The WDIO element for `data-testid`, for `expect` / `waitForDisplayed`. */
+export function byTestId(id: string): ReturnType<typeof $> {
+  return $(testIdSelector(id));
+}
+
+/** How many elements currently match `data-testid`. */
+export async function countTestId(id: string): Promise<number> {
+  return (await $$(testIdSelector(id))).length;
+}
 
 export async function waitUntilTrue(
   fn: () => Promise<boolean>,
@@ -16,9 +34,9 @@ export async function query<T>(
 }
 
 export async function textOf(id: string) {
-  return query((testId) => {
-    return document.querySelector(`[data-testid="${testId}"]`)?.textContent ?? "";
-  }, id);
+  return query((sel) => {
+    return document.querySelector(sel)?.textContent ?? "";
+  }, testIdSelector(id));
 }
 
 export async function waitForText(id: string, text: string) {
@@ -29,23 +47,24 @@ export async function waitForText(id: string, text: string) {
 }
 
 export async function clickTestId(id: string) {
-  await query((testId) => {
-    const btn = document.querySelector(
-      `[data-testid="${testId}"]`,
-    ) as HTMLButtonElement | null;
-    if (!btn) {
-      throw new Error(`${testId} missing`);
-    }
-    btn.click();
-  }, id);
+  await query(
+    (sel, testId) => {
+      const btn = document.querySelector(sel) as HTMLButtonElement | null;
+      if (!btn) {
+        throw new Error(`${testId} missing`);
+      }
+      btn.click();
+    },
+    testIdSelector(id),
+    id,
+  );
 }
 
 export async function clickButtonByText(rootId: string | null, label: string) {
+  const rootSelector = rootId === null ? null : testIdSelector(rootId);
   await query(
     (root, text) => {
-      const scope = root
-        ? document.querySelector(`[data-testid="${root}"]`)
-        : document;
+      const scope = root ? document.querySelector(root) : document;
       const button = [...(scope?.querySelectorAll("button") ?? [])].find((el) =>
         root
           ? el.textContent === text
@@ -56,7 +75,7 @@ export async function clickButtonByText(rootId: string | null, label: string) {
       }
       button.click();
     },
-    rootId,
+    rootSelector,
     label,
   );
 }
@@ -67,8 +86,8 @@ export async function setControl(
   event: "input" | "change",
 ) {
   await query(
-    (testId, next, eventName) => {
-      const node = document.querySelector(`[data-testid="${testId}"]`);
+    (sel, testId, next, eventName) => {
+      const node = document.querySelector(sel);
       if (
         !(node instanceof HTMLInputElement) &&
         !(node instanceof HTMLSelectElement) &&
@@ -79,6 +98,7 @@ export async function setControl(
       node.value = next;
       node.dispatchEvent(new Event(eventName, { bubbles: true }));
     },
+    testIdSelector(id),
     id,
     value,
     event,

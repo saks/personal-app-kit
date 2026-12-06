@@ -11,7 +11,7 @@ import {
   type HarnessOptions,
   type PrepareContext,
 } from "../src/config.ts";
-import { envVars, parseClockDay, parseDbFileName, parseEnvPrefix } from "../src/options.ts";
+import { clockDay, envVars, parseClock, parseClockDay, parseDbFileName, parseEnvPrefix, type Clock } from "../src/options.ts";
 
 let repoRoot: string;
 let binary: string;
@@ -69,6 +69,32 @@ describe("options parsing", () => {
     }
   });
 
+  it("parses one Clock for createConfig and clockDay", () => {
+    const clock: Clock = { year: 2026, month: 11, day: 20, hour: 12 };
+    assert.deepEqual(parseClock(clock), clock);
+    assert.equal(clockDay(clock), "2026-11-20");
+    assert.equal(parseHarness(options({ clock })).clock, "2026-11-20");
+    assert.equal(parseHarness(options({ clock: "2026-11-20" })).clock, "2026-11-20");
+    assert.deepEqual(parseClock("2026-11-20"), { year: 2026, month: 11, day: 20, hour: 0 });
+  });
+
+  it("rejects a non-real Clock day or an out-of-range hour", () => {
+    for (const clock of [
+      { year: 2026, month: 2, day: 30, hour: 12 },
+      { year: 2026, month: 13, day: 1, hour: 0 },
+    ]) {
+      assert.throws(() => parseClock(clock), /YYYY-MM-DD/, JSON.stringify(clock));
+    }
+    for (const hour of [-1, 24, 12.5, NaN, Infinity]) {
+      assert.throws(
+        () => parseClock({ year: 2026, month: 11, day: 20, hour }),
+        /hour|integer/,
+        String(hour),
+      );
+    }
+    assert.throws(() => parseClock({ year: 2026.5, month: 11, day: 20, hour: 12 }), /integer/);
+  });
+
   it("wants a bare DB file name", () => {
     assert.equal(parseDbFileName("app.db"), "app.db");
     for (const raw of ["", ".", "..", "a/b.db", "a\\b.db"]) {
@@ -99,8 +125,10 @@ describe("createConfig", () => {
     assert.equal(config.framework, "mocha");
     assert.deepEqual(config.mochaOpts, { ui: "bdd", timeout: MOCHA_TIMEOUT_MS });
     assert.deepEqual(config.capabilities, [
-      { browserName: "tauri", "tauri:options": { application: binary } },
+      { browserName: "tauri", browserVersion: "e2e", "tauri:options": { application: binary } },
     ]);
+    const version = (config.capabilities as Array<{ browserVersion?: string }>)[0]?.browserVersion;
+    assert.ok(typeof version === "string" && version.length > 0, "capability version/label must be non-empty");
     assert.deepEqual(config.services, [
       [tauriServicePath, { appBinaryPath: binary, driverProvider: "embedded", startTimeout: 120_000 }],
     ]);
@@ -193,6 +221,33 @@ describe("createConfig", () => {
       assert.equal(fs.statSync(seen.dataDir).isDirectory(), true);
     } finally {
       fs.rmSync(seen.dataDir, { recursive: true, force: true });
+    }
+  });
+
+  it("onComplete removes the original temp dir even if a hook rewrites context.dataDir", async () => {
+    let seen: PrepareContext | undefined;
+    const decoy = fs.mkdtempSync(path.join(os.tmpdir(), "kit-e2e-decoy-"));
+    const config = createConfig(
+      options({
+        onPrepare(context) {
+          seen = context;
+          context.dataDir = decoy;
+        },
+        onComplete(context) {
+          context.dataDir = decoy;
+        },
+      }),
+    );
+    await (config.onPrepare as () => Promise<void>)();
+    assert.ok(seen);
+    const original = path.dirname(seen.dbPath);
+    try {
+      await (config.onComplete as (exitCode: number) => Promise<void>)(0);
+      assert.equal(fs.existsSync(original), false, "original temp dir should be removed");
+      assert.equal(fs.statSync(decoy).isDirectory(), true, "decoy must be left alone");
+    } finally {
+      fs.rmSync(decoy, { recursive: true, force: true });
+      fs.rmSync(original, { recursive: true, force: true });
     }
   });
 });

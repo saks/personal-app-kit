@@ -18,15 +18,25 @@ export {
 } from "./config.ts";
 export { e2eLog } from "./log.ts";
 export {
+  clockDay,
   envVars,
+  parseClock,
   parseClockDay,
   parseDbFileName,
   parseEnvPrefix,
+  type Clock,
   type ClockDay,
   type DbFileName,
   type EnvPrefix,
   type EnvVars,
 } from "./options.ts";
+export {
+  parseSeed,
+  runSeedBin,
+  type ParsedSeed,
+  type SeedBinOptions,
+  type SeedOptions,
+} from "./seed.ts";
 export {
   TURSO_DB_BIN_ENV,
   findTursodb,
