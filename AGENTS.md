@@ -11,7 +11,7 @@ This file is loaded in full on every turn. Keep each rule specific and in one pl
 | A crate | `crates/<name>/`. Every directory there is a member; do not edit `members` |
 | Shared version, edition, lints, dependency versions | root `Cargo.toml` (`[workspace.package]`, `[workspace.lints]`, `[workspace.dependencies]`) |
 | Unit tests | `foo/tests.rs` next to `foo.rs`, or `tests.rs` next to `lib.rs` / `mod.rs`. The parent declares `#[cfg(test)] mod tests;`. `scripts/check-unit-tests.sh` enforces it |
-| The e2e npm package `@saks/kit-e2e` | root `package.json` + `kit-e2e/` (`src/`, `test/`). Not under `crates/`. Same rules: nothing app-specific (names come from the env prefix), no page objects or fixtures |
+| The e2e npm package `@saks/kit-e2e` | root `package.json` + `kit-e2e/` (`src/`, `test/`, `bin/`). Not under `crates/`. Same rules: nothing app-specific (names come from the env prefix), no page objects or fixtures. The WDIO stack is a package dependency; `make check` stays Node-free |
 | Release procedure | `RELEASING.md` |
 | How apps consume the kit | `README.md` |
 

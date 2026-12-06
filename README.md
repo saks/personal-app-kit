@@ -21,7 +21,7 @@ Plan and decisions: [sickness_tracker#87](https://github.com/saks/sickness_track
 
 | Package | Where | What it is |
 |---|---|---|
-| `@saks/kit-e2e` | `kit-e2e/` (root `package.json`) | Shared WebdriverIO harness for desktop e2e against a debug Tauri binary built with the in-app WebDriver plugin: `createConfig` (WDIO config factory: temp data dir, `<PREFIX>_DATA_DIR` / `_DB_PATH` / `_CLOCK`, timeouts, no connection retries, last-WebDriver-command diagnostics, optional app `onPrepare` / `onComplete`), the embedded `tauri-service` stub (no external `tauri-driver`), `findBinary`, `findTursodb` (same order as `kit_db::paths`), and in-worker helpers `@saks/kit-e2e/dom`, `/viewport`, `/clock`. No page objects, fixtures or specs |
+| `@saks/kit-e2e` | `kit-e2e/` (root `package.json`) | Shared WebdriverIO harness for desktop e2e against a debug Tauri binary built with the in-app WebDriver plugin: `createConfig` (WDIO config factory: temp data dir, `<PREFIX>_DATA_DIR` / `_DB_PATH` / `_CLOCK`, optional `seed: { bin }`, timeouts, no connection retries, last-WebDriver-command diagnostics, optional app `onPrepare` / `onComplete`), the embedded `tauri-service` stub (no external `tauri-driver`), `findBinary`, `runSeedBin`, `findTursodb` (same order as `kit_db::paths`), one `Clock` type for the host env and `pinLocalClock`, and in-worker helpers `@saks/kit-e2e/dom` (`byTestId`, `countTestId`, `clickTestId`, …), `/viewport`, `/clock`. The WDIO stack is a package dependency. No page objects, fixtures or specs |
 
 Every directory under `crates/` is a workspace member. Nothing app-specific is baked into a crate: URLs, env-var prefixes, log tags, storage keys and timings are typed config the app passes in. Exception: `kit-ui` keys on a DOM contract both apps share: `#form-overlay-root`, `[data-overlay-host]`, `.record-form button`, `.record-field` and the `--ime-bottom` CSS variable.
 
@@ -47,24 +47,40 @@ npm cannot install a sub-directory of a git repo, so the kit root is the npm pac
 
 ```json
 "devDependencies": {
-  "@saks/kit-e2e": "github:saks/personal-app-kit#v0.2.1"
+  "@saks/kit-e2e": "github:saks/personal-app-kit#v0.2.2"
 }
 ```
 
-The app also lists the peer dependencies it already uses (`@wdio/globals`, `@wdio/native-types`, `@wdio/tauri-service`, plus `@wdio/cli`, `@wdio/local-runner`, `@wdio/mocha-framework`, `@wdio/spec-reporter`). npm builds the package from the tag on install (`prepare` runs `tsc`); nothing is copied into the app.
+The WDIO stack (`@wdio/cli`, `@wdio/local-runner`, `@wdio/mocha-framework`, `@wdio/spec-reporter`, `@wdio/globals`, `@wdio/native-types`, `@wdio/tauri-service`) is in the package's `dependencies` (and still in `peerDependencies`, so an app that lists them keeps working). An app that depends only on `@saks/kit-e2e` for that stack can run `wdio` via the package `bin` (or a hoisted `@wdio/cli`). Keep `oxlint`, `typescript` and `@types/node` in the app: they lint the app's specs, not the harness. npm builds the package from the tag on install (`prepare` runs `tsc`); nothing is copied into the app.
 
 - npm 12 refuses git dependencies by default. Add `allow-git=root` to `e2e/.npmrc`. On a tag bump, edit the ref and run `npm install --allow-git=all` once to rewrite the lockfile; `npm ci` then works with `allow-git=root`.
 - The lockfile records the resolved URL as `git+ssh://git@github.com/saks/personal-app-kit.git#<sha>`. The repo is public, and npm 11/12 fetch that over HTTPS with no SSH key or token (see the spike on saks/personal-app-kit#36). A git `url."https://github.com/".insteadOf` rewrite (for both `ssh://git@github.com/` and `git@github.com:`) or a token is still needed if the repo is later made private, or if a tool honours the SSH URL in the lockfile instead of going through npm.
 - `tsconfig.json`: `"module"` / `"moduleResolution": "NodeNext"` (the package uses `exports` subpaths), `"skipLibCheck": true` (WDIO's own typings need it), and `"types": ["node", "@wdio/globals/types", "@wdio/mocha-framework"]` for the specs.
 - oxlint skips `node_modules/` through the app's `.gitignore`.
+- npm `overrides` apply only in the **root** `package.json` of the install. A git dependency's `overrides` field is ignored, so the kit cannot ship ST's audit pins into an app. The kit also depends on those patched ranges best-effort (`serialize-javascript`, `mocha`, `diff`, `deepmerge-ts`, `@puppeteer/browsers`) so npm can dedupe them when nested ranges allow it. It does not depend on `expect-webdriverio@^6` (ST's override): current `@wdio/globals` peers `^7`, and installing both fails to resolve. If `npm audit` in the app still reports the same findings, copy this block into the app's root `package.json` (re-check after a later WDIO bump; it may become unnecessary):
+
+```json
+"overrides": {
+  "@puppeteer/browsers": "^3.2.1",
+  "@wdio/globals": "$@wdio/globals",
+  "deepmerge-ts": "^8.0.2",
+  "diff": "^8.0.3",
+  "expect-webdriverio": "^6.0.9",
+  "mocha": "^11.8.0",
+  "serialize-javascript": "^7.1.4"
+}
+```
 
 ```ts
 // e2e/wdio.conf.ts
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { createConfig } from "@saks/kit-e2e";
+import { createConfig, type Clock } from "@saks/kit-e2e";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+/** Shared by `createConfig` (`<PREFIX>_CLOCK`) and `pinLocalClock` in the specs. `month` is 1–12. */
+const clock: Clock = { year: 2026, month: 8, day: 25, hour: 12 };
 
 export const config = createConfig({
   repoRoot,
@@ -72,14 +88,13 @@ export const config = createConfig({
   specs: ["./tests/home.spec.ts"],
   envPrefix: "MY_APP", // MY_APP_DATA_DIR, MY_APP_DB_PATH, MY_APP_CLOCK
   dbFileName: "app.db",
-  clock: "2026-08-25",
-  onPrepare({ dataDir, dbPath }) {
-    // the app's own seeding, e.g. its e2e-prep bin
-  },
+  clock,
+  seed: { bin: "e2e-prep" }, // optional; runs after the env is set, before onPrepare
+  // onPrepare remains for extra hooks (a sidecar, and so on).
 });
 ```
 
-Specs import the helpers from `@saks/kit-e2e/dom`, `@saks/kit-e2e/viewport` and `@saks/kit-e2e/clock`. The `/dom` helpers look up elements by `data-testid` (`textOf`, `waitForText`, `clickTestId`, `setControl`, and `clickButtonByText` when a root id is passed); the app's UI needs those attributes. After a successful run the kit removes the temp data dir once the app's `onComplete` has finished; a failed run leaves it in place and logs the path, so the DB can be inspected.
+Specs import the helpers from `@saks/kit-e2e/dom`, `@saks/kit-e2e/viewport` and `@saks/kit-e2e/clock`. The `/dom` helpers look up elements by `data-testid` (`byTestId`, `countTestId`, `clickTestId`, `textOf`, `waitForText`, `setControl`, and `clickButtonByText` when a root id is passed); the app's UI needs those attributes. After a successful run the kit removes the temp data dir once the app's `onComplete` has finished; a failed run leaves it in place and logs the path, so the DB can be inspected. A string `clock` and `pinLocalClock(year, month, day, hour)` still work.
 
 ## Releases
 

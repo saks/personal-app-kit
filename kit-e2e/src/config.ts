@@ -6,15 +6,18 @@ import type { WdioTauriConfig } from "@wdio/native-types";
 import { findBinary } from "./binary.ts";
 import { e2eLog } from "./log.ts";
 import {
+  clockDay,
   envVars,
-  parseClockDay,
+  parseClock,
   parseDbFileName,
   parseEnvPrefix,
+  type Clock,
   type ClockDay,
   type DbFileName,
   type EnvPrefix,
   type EnvVars,
 } from "./options.ts";
+import { parseSeed, runSeedBin, type ParsedSeed, type SeedOptions } from "./seed.ts";
 
 /** The temp session the kit sets up in `onPrepare` and passes to the app hooks. */
 export type PrepareContext = {
@@ -36,9 +39,11 @@ export type HarnessOptions = {
   envPrefix: string;
   /** DB file name inside the temp data dir, e.g. `app.db`. */
   dbFileName: string;
-  /** Pinned host day for `<PREFIX>_CLOCK`, `YYYY-MM-DD`. */
-  clock: string;
-  /** App seeding after the env is set and before the app starts (e.g. its `e2e-prep` bin). */
+  /** Pinned host clock for `<PREFIX>_CLOCK`. A `YYYY-MM-DD` string is that day at hour 0. */
+  clock: Clock | string;
+  /** Optional seed bin, run after the env is set and before the app's `onPrepare`. */
+  seed?: SeedOptions;
+  /** App seeding after the env is set and before the app starts (e.g. a sidecar). */
   onPrepare?: (context: PrepareContext) => void | Promise<void>;
   /** App teardown after the run (e.g. stopping a sidecar it started in `onPrepare`). The kit then removes the temp data dir on a successful run. */
   onComplete?: (context: PrepareContext) => void | Promise<void>;
@@ -52,6 +57,7 @@ export type Harness = {
   prefix: EnvPrefix;
   dbFileName: DbFileName;
   clock: ClockDay;
+  seed?: ParsedSeed;
   onPrepare?: HarnessOptions["onPrepare"];
   onComplete?: HarnessOptions["onComplete"];
 };
@@ -78,7 +84,8 @@ export function parseHarness(options: HarnessOptions): Harness {
     specs: [...options.specs],
     prefix: parseEnvPrefix(options.envPrefix),
     dbFileName: parseDbFileName(options.dbFileName),
-    clock: parseClockDay(options.clock),
+    clock: clockDay(parseClock(options.clock)),
+    seed: options.seed ? parseSeed(options.seed) : undefined,
     onPrepare: options.onPrepare,
     onComplete: options.onComplete,
   };
@@ -95,10 +102,11 @@ function describeArgs(args: unknown[]): string {
  * The WDIO config for a debug Tauri binary driven through the in-app WebDriver plugin
  * (`driverProvider: "embedded"`). `onPrepare` makes a temp data dir, sets
  * `<PREFIX>_DATA_DIR`, `<PREFIX>_DB_PATH` and `<PREFIX>_CLOCK` for the app process, then
- * runs the app's hook. After the app's `onComplete`, the temp data dir is removed when the run
- * exits 0. On a failed run (or if the app hook throws) it is left in place, and the path is
- * logged, so the DB can be inspected. A failed test also logs the last WebDriver command and
- * whether it returned, so a webview stall reads differently from a slow test.
+ * runs the optional `seed` bin and the app's hook. After the app's `onComplete`, the temp
+ * data dir is removed when the run exits 0. On a failed run (or if the app hook throws) it
+ * is left in place, and the path is logged, so the DB can be inspected. A failed test also
+ * logs the last WebDriver command and whether it returned, so a webview stall reads
+ * differently from a slow test.
  */
 export function createConfig(options: HarnessOptions): WdioTauriConfig {
   const harness = parseHarness(options);
@@ -106,6 +114,8 @@ export function createConfig(options: HarnessOptions): WdioTauriConfig {
   // Per worker: the last WebDriver command, for timeout diagnostics.
   let lastCommand: LastCommand | undefined;
   let session: PrepareContext | undefined;
+  // Snapshot before any app hook, so a hook that mutates `session.dataDir` cannot retarget cleanup.
+  let dataDirToClean: string | undefined;
   return {
     runner: "local",
     specs: harness.specs,
@@ -113,6 +123,8 @@ export function createConfig(options: HarnessOptions): WdioTauriConfig {
     capabilities: [
       {
         browserName: "tauri",
+        // Spec reporter uses this as the label; without it the line is "RUNNING in undefined".
+        browserVersion: "e2e",
         "tauri:options": { application: harness.binaryPath },
       },
     ],
@@ -145,6 +157,15 @@ export function createConfig(options: HarnessOptions): WdioTauriConfig {
       process.env[env.clock] = harness.clock;
       e2eLog(`temp dir ${dataDir}, ${env.clock}=${harness.clock}`);
       session = { repoRoot: harness.repoRoot, dataDir, dbPath, env };
+      dataDirToClean = dataDir;
+      if (harness.seed) {
+        runSeedBin({
+          repoRoot: harness.repoRoot,
+          bin: harness.seed.bin,
+          args: harness.seed.args,
+          timeoutMs: harness.seed.timeoutMs,
+        });
+      }
       await harness.onPrepare?.(session);
     },
     beforeCommand(commandName: string, args: unknown[]) {
@@ -173,6 +194,7 @@ export function createConfig(options: HarnessOptions): WdioTauriConfig {
       );
     },
     async onComplete(exitCode: number) {
+      const dataDir = dataDirToClean;
       let hookError: unknown;
       try {
         if (session) {
@@ -181,11 +203,11 @@ export function createConfig(options: HarnessOptions): WdioTauriConfig {
       } catch (err) {
         hookError = err;
       }
-      if (session) {
+      if (dataDir !== undefined) {
         if (exitCode !== 0 || hookError) {
-          e2eLog(`keeping temp dir ${session.dataDir} after a failed run, for debugging`);
+          e2eLog(`keeping temp dir ${dataDir} after a failed run, for debugging`);
         } else {
-          fs.rmSync(session.dataDir, { recursive: true, force: true });
+          fs.rmSync(dataDir, { recursive: true, force: true });
         }
       }
       if (hookError) {

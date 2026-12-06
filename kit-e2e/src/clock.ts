@@ -3,9 +3,12 @@
  * WASM). The host side is pinned separately by `<PREFIX>_CLOCK` (`createConfig`). Time keeps
  * running from the pinned instant; only the offset is fixed. Later spec files share the same
  * app, so call `unpinLocalClock` in `after`. Already-rendered components keep their values
- * until they re-render.
+ * until they re-render. After a new app process starts, pin again.
  */
 import { browser } from "@wdio/globals";
+import { parseClock, type Clock } from "./options.ts";
+
+export type { Clock } from "./options.ts";
 
 /** The part of `globalThis` the pin touches. */
 export type ClockScope = { Date: DateConstructor; __e2eRealDate?: DateConstructor };
@@ -49,13 +52,29 @@ export function restoreRealDate(scope: ClockScope): void {
 }
 
 /** `month` is 1-12; the instant is local time in the webview's zone. */
-export async function pinLocalClock(year: number, month: number, day: number, hour: number) {
+export async function pinLocalClock(clock: Clock): Promise<void>;
+export async function pinLocalClock(year: number, month: number, day: number, hour: number): Promise<void>;
+export async function pinLocalClock(
+  yearOrClock: number | Clock,
+  month?: number,
+  day?: number,
+  hour?: number,
+): Promise<void> {
+  const clock =
+    typeof yearOrClock === "object" && yearOrClock !== null
+      ? parseClock(yearOrClock)
+      : parseClock({
+          year: yearOrClock,
+          month: month as number,
+          day: day as number,
+          hour: hour as number,
+        });
   await browser.execute(
     `return (${installPinnedDate.toString()}).apply(null, [globalThis].concat(Array.from(arguments)));`,
-    year,
-    month,
-    day,
-    hour,
+    clock.year,
+    clock.month,
+    clock.day,
+    clock.hour,
   );
 }
 
