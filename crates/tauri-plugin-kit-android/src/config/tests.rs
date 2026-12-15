@@ -4,7 +4,7 @@ use super::*;
 
 #[test]
 fn lib_names_are_bare_identifiers() {
-    for good in ["sickness_tracker_lib", "budget_app_lib", "a1"] {
+    for good in ["my_app_lib", "other_app_lib", "a1"] {
         assert_eq!(good.parse::<LibName>().unwrap().as_str(), good);
     }
     for (bad, why) in [
@@ -21,7 +21,7 @@ fn lib_names_are_bare_identifiers() {
 #[test]
 fn literals_follow_the_same_rules() {
     for raw in [
-        "sickness_tracker_lib",
+        "my_app_lib",
         "a1",
         "",
         "libfoo.so",
@@ -45,8 +45,8 @@ fn literals_follow_the_same_rules() {
 
 #[test]
 fn the_macro_checks_at_compile_time() {
-    const NAME: LibName = crate::lib_name!("budget_app_lib");
-    assert_eq!(NAME, "budget_app_lib".parse().unwrap());
+    const NAME: LibName = crate::lib_name!("my_app_lib");
+    assert_eq!(NAME, "my_app_lib".parse().unwrap());
 }
 
 #[test]

@@ -173,7 +173,7 @@ const fn char_count(bytes: &[u8]) -> usize {
     count
 }
 
-/// Env-var prefix such as `OCTOBUDGET` or `SICKNESS_TRACKER`.
+/// Env-var prefix such as `MY_APP` or `APP`.
 ///
 /// `A-Z`, `0-9` and `_`, starting with a letter and not ending with `_`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -195,13 +195,13 @@ impl EnvPrefix {
         &self.0
     }
 
-    /// The full variable name for `suffix`, e.g. `OCTOBUDGET_GIT_SHA`.
+    /// The full variable name for `suffix`, e.g. `MY_APP_GIT_SHA`.
     pub fn var(&self, suffix: &str) -> String {
         format!("{}_{suffix}", self.0)
     }
 }
 
-/// Log tag such as `octobudget` (logcat) or `sickness-tracker`.
+/// Log tag such as `my_app` (logcat) or `my-app`.
 ///
 /// ASCII letters, digits, `-`, `_` and `.`, at most 23 characters
 /// (the classic Android logcat tag limit).
@@ -225,10 +225,10 @@ impl LogTag {
     }
 }
 
-/// `localStorage` key prefix such as `sickness-tracker`.
+/// `localStorage` key prefix such as `my-app`.
 ///
 /// `a-z`, `0-9` and `-`, starting with a letter and not ending with `-`.
-/// Keys are `<prefix>.<name>`, e.g. `sickness-tracker.theme`.
+/// Keys are `<prefix>.<name>`, e.g. `my-app.theme`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct StoragePrefix(Cow<'static, str>);
 
@@ -248,7 +248,7 @@ impl StoragePrefix {
         &self.0
     }
 
-    /// The storage key for `name`, e.g. `sickness-tracker.theme`.
+    /// The storage key for `name`, e.g. `my-app.theme`.
     pub fn key(&self, name: &str) -> String {
         format!("{}.{name}", self.0)
     }

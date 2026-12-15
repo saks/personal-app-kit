@@ -4,12 +4,12 @@ use super::field::{
 };
 
 const NONE: FocusedField = FocusedField::None;
-const RECORD: FocusedField = FocusedField::RecordField;
+const KIT_FIELD: FocusedField = FocusedField::KitField;
 const SHEET: FocusedField = FocusedField::SheetField;
 
 #[test]
 fn desktop_has_no_ime_cover() {
-    for field in [NONE, RECORD, SHEET] {
+    for field in [NONE, KIT_FIELD, SHEET] {
         assert_eq!(ime_cover_px(Pointer::Fine, field, 400.0, 800.0), 0.0);
         assert_eq!(ime_cover_px(Pointer::Fine, field, 0.0, 800.0), 0.0);
     }
@@ -17,7 +17,7 @@ fn desktop_has_no_ime_cover() {
 
 #[test]
 fn fallback_only_while_focused_and_unmeasured() {
-    for field in [RECORD, SHEET] {
+    for field in [KIT_FIELD, SHEET] {
         assert_eq!(ime_cover_px(Pointer::Coarse, field, 0.0, 800.0), 360.0);
         assert_eq!(ime_cover_px(Pointer::Coarse, field, 50.0, 800.0), 360.0);
         // At least 240 px on a short layout.
@@ -28,7 +28,7 @@ fn fallback_only_while_focused_and_unmeasured() {
 
 #[test]
 fn blur_keeps_measured_coverage() {
-    for field in [NONE, RECORD, SHEET] {
+    for field in [NONE, KIT_FIELD, SHEET] {
         assert_eq!(ime_cover_px(Pointer::Coarse, field, 300.0, 800.0), 300.0);
     }
 }
@@ -65,14 +65,14 @@ fn entry_kind_table() {
 
 #[test]
 fn focused_field_scope() {
-    // .record-field keeps its behaviour wherever it is.
+    // .kit-field keeps its behaviour wherever it is.
     for entry in [
         EntryKind::Text,
         EntryKind::NativePicker,
         EntryKind::NotEntry,
     ] {
-        assert_eq!(focused_field(true, entry, false), RECORD);
-        assert_eq!(focused_field(true, entry, true), RECORD);
+        assert_eq!(focused_field(true, entry, false), KIT_FIELD);
+        assert_eq!(focused_field(true, entry, true), KIT_FIELD);
     }
     assert_eq!(focused_field(false, EntryKind::Text, true), SHEET);
     assert_eq!(focused_field(false, EntryKind::Text, false), NONE);
@@ -83,7 +83,7 @@ fn focused_field_scope() {
     ] {
         assert_eq!(focused_field(false, entry, true), NONE);
     }
-    assert!(RECORD.needs_room() && SHEET.needs_room() && !NONE.needs_room());
+    assert!(KIT_FIELD.needs_room() && SHEET.needs_room() && !NONE.needs_room());
 }
 
 #[test]
@@ -106,6 +106,6 @@ fn sheet_control_clicks_only_under_8px() {
     assert!(should_click(KeepTarget::SheetControl, 0.0));
     assert!(should_click(KeepTarget::SheetControl, 7.9));
     assert!(!should_click(KeepTarget::SheetControl, 8.0));
-    // .record-form buttons are unchanged.
-    assert!(should_click(KeepTarget::RecordFormButton, 40.0));
+    // .kit-keep-keyboard buttons are unchanged.
+    assert!(should_click(KeepTarget::KeepKeyboardButton, 40.0));
 }

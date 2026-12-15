@@ -13,8 +13,8 @@ pub(crate) const MIN_IME_PX: f64 = 80.0;
 pub(crate) const FALLBACK_IME_RATIO: f64 = 0.45;
 pub(crate) const MIN_FALLBACK_PX: f64 = 240.0;
 
-const RECORD_FIELD_CLASS: &str = "record-field";
-const RECORD_FORM_BUTTON: &str = ".record-form button";
+const KIT_FIELD_CLASS: &str = "kit-field";
+const KEEP_KEYBOARD_BUTTON: &str = ".kit-keep-keyboard button";
 /// Candidates for a first-tap-acts control inside a sheet. A `label` counts
 /// only when it labels a tap control (see [`is_tap_control`]).
 const SHEET_TAP_CANDIDATE: &str =
@@ -31,8 +31,8 @@ pub(crate) enum Pointer {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum FocusedField {
     None,
-    /// A `.record-field`.
-    RecordField,
+    /// A `.kit-field`.
+    KitField,
     /// A text-entry control inside `.kit-sheet`.
     SheetField,
 }
@@ -42,7 +42,7 @@ impl FocusedField {
     pub(crate) const fn needs_room(self) -> bool {
         match self {
             Self::None => false,
-            Self::RecordField | Self::SheetField => true,
+            Self::KitField | Self::SheetField => true,
         }
     }
 }
@@ -90,12 +90,12 @@ pub(crate) fn entry_kind(
 }
 
 pub(crate) const fn focused_field(
-    record_field: bool,
+    kit_field: bool,
     entry: EntryKind,
     in_sheet: bool,
 ) -> FocusedField {
-    match (record_field, entry, in_sheet) {
-        (true, _, _) => FocusedField::RecordField,
+    match (kit_field, entry, in_sheet) {
+        (true, _, _) => FocusedField::KitField,
         (false, EntryKind::Text, true) => FocusedField::SheetField,
         _ => FocusedField::None,
     }
@@ -122,15 +122,15 @@ pub(crate) fn ime_cover_px(
 /// A control whose tap keeps the focused field (and the keyboard).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum KeepTarget {
-    /// `.record-form button` (unchanged: clicks on release over the same button).
-    RecordFormButton,
+    /// `.kit-keep-keyboard button` (unchanged: clicks on release over the same button).
+    KeepKeyboardButton,
     /// A tap control inside `.kit-sheet` (clicks only under [`TAP_SLOP_PX`]).
     SheetControl,
 }
 
 pub(crate) fn should_click(target: KeepTarget, moved_px: f64) -> bool {
     match target {
-        KeepTarget::RecordFormButton => true,
+        KeepTarget::KeepKeyboardButton => true,
         KeepTarget::SheetControl => moved_px < TAP_SLOP_PX,
     }
 }
@@ -162,12 +162,12 @@ pub(crate) fn current_field() -> FocusedField {
     else {
         return FocusedField::None;
     };
-    let record_field = el
+    let kit_field = el
         .class_name()
         .split_whitespace()
-        .any(|class| class == RECORD_FIELD_CLASS);
+        .any(|class| class == KIT_FIELD_CLASS);
     let in_sheet = in_sheet(&el);
-    focused_field(record_field, element_entry_kind(&el), in_sheet)
+    focused_field(kit_field, element_entry_kind(&el), in_sheet)
 }
 
 fn in_sheet(el: &Element) -> bool {
@@ -205,11 +205,11 @@ pub(crate) fn keep_target(event: &Event) -> Option<(HtmlElement, KeepTarget)> {
             .dyn_ref::<web_sys::Node>()
             .and_then(|node| node.parent_element())
     })?;
-    if let Some(button) = el.closest(RECORD_FORM_BUTTON).ok().flatten() {
+    if let Some(button) = el.closest(KEEP_KEYBOARD_BUTTON).ok().flatten() {
         if button.has_attribute("disabled") {
             return None;
         }
-        return Some((button.dyn_into().ok()?, KeepTarget::RecordFormButton));
+        return Some((button.dyn_into().ok()?, KeepTarget::KeepKeyboardButton));
     }
     let control = el.closest(SHEET_TAP_CANDIDATE).ok().flatten()?;
     if !in_sheet(&control) || control.has_attribute("disabled") {

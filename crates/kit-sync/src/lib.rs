@@ -1,8 +1,8 @@
-//! Engine-agnostic sync scheduler shared by both apps (sickness_tracker#95).
+//! Engine-agnostic sync scheduler shared by both apps.
 //!
-//! A port of octo-budget-rs `autosync` (main `2ebfd24`) with the app parts
-//! left out, plus four pieces from sickness_tracker: the follow-up cap, a
-//! flight that ends on drop or panic, an engine-requested follow-up, and the
+//! A scheduler with the app parts left out, plus four pieces: the
+//! follow-up cap, a flight that ends on drop or panic, an engine-requested
+//! follow-up, and the
 //! public `failures` (now `backoff_attempts`) / `scheduled` queries.
 //!
 //! - `AutoSync`: the scheduler state one app holds (single flight, write
@@ -29,7 +29,7 @@
 //! keeps that streak itself. `Host::emit` maps `SyncEvent` into the app's
 //! own status event and attaches the app-owned fields there.
 //!
-//! octo-budget-rs does this with `sync-status`: only an automatic `Other`
+//! An app may do this with its own status event: only an automatic `Other`
 //! increments the streak; a write leaves it; success, `NeedsUser` and a
 //! settings save clear it. `AutoSync::backoff_attempts` is not that streak.
 //! It resets on events the badge must ignore.

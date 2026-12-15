@@ -1,6 +1,6 @@
 //! The picker's markup as a pure function of [`PickerState`] and props, so
 //! it renders in tests without a provider. Markup, classes, ids and radio
-//! names match sickness_tracker's Settings → Appearance, so adopting it is a
+//! names match the apps' Settings → Appearance, so adopting it is a
 //! drop-in.
 
 use yew::prelude::*;

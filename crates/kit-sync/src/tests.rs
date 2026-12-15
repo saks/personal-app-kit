@@ -1,5 +1,5 @@
-//! Scheduler tests on a paused clock: ported from octo-budget-rs
-//! `autosync/tests.rs` (`2ebfd24`), plus the four sickness_tracker pieces.
+//! Scheduler tests on a paused clock: the original scheduler cases, plus
+//! four added pieces.
 
 mod fake;
 
@@ -21,7 +21,7 @@ fn synced(trigger: SyncTrigger, local_changes: u64) -> Seen {
     )
 }
 
-// --- Ported from OB: single flight, write timer, debounce, suspend, exit. ---
+// --- Single flight, write timer, debounce, suspend, exit. ---
 
 #[tokio::test(start_paused = true)]
 async fn three_writes_within_the_window_make_one_run() {
@@ -238,7 +238,7 @@ async fn unconfigured_sync_arms_no_timers_and_starts_no_runs() {
     assert_no_automatic_activity(&host).await;
 }
 
-// --- Ported from OB: the NeedsUser gate and settings_saved. ---
+// --- The NeedsUser gate and settings_saved. ---
 
 #[tokio::test(start_paused = true)]
 async fn needs_user_stops_automatic_runs_until_settings_are_saved() {
@@ -478,7 +478,7 @@ async fn settings_saved_returns_while_the_engine_lock_is_held() {
     assert_eq!(host.started(), vec![SyncTrigger::Settings]);
 }
 
-// --- Ported from OB: backoff, retry and Online. ---
+// --- Backoff, retry and Online. ---
 
 #[tokio::test(start_paused = true)]
 async fn failures_that_clear_by_themselves_retry_on_the_schedule() {
@@ -686,7 +686,7 @@ async fn mode_off_arms_no_retry() {
     assert_eq!(host.auto().backoff_attempts(), 0);
 }
 
-// --- Added from ST (1): the follow-up cap. ---
+// --- Added (1): the follow-up cap. ---
 
 #[tokio::test(start_paused = true)]
 async fn follow_ups_stop_at_the_limit() {
@@ -733,7 +733,7 @@ async fn queued_writes_also_count_towards_the_limit() {
     assert!(host.auto().shared.idle());
 }
 
-// --- No follow-up after a failure, as in sickness_tracker (kit#33). ---
+// --- No follow-up after a failure (kit#33). ---
 
 #[tokio::test(start_paused = true)]
 async fn no_follow_up_after_a_failure() {
@@ -801,7 +801,7 @@ async fn the_background_loop_stops_after_a_failure() {
     assert!(host.auto().shared.idle(), "the queued trigger was dropped");
 }
 
-// --- Added from ST (2): a flight ends on panic or abort. ---
+// --- Added (2): a flight ends on panic or abort. ---
 
 #[tokio::test(start_paused = true)]
 async fn a_panicking_run_leaves_the_flight_idle() {
@@ -863,7 +863,7 @@ fn an_aborted_drive_task_leaves_the_flight_idle() {
     assert!(host.auto().shared.idle(), "not stuck at Running");
 }
 
-// --- Added from ST (3): an engine-requested follow-up. ---
+// --- Added (3): an engine-requested follow-up. ---
 
 #[tokio::test(start_paused = true)]
 async fn rows_left_behind_get_exactly_one_follow_up() {
@@ -1017,7 +1017,7 @@ async fn the_default_suspended_hook_still_flushes() {
     );
 }
 
-// --- Added from ST (4): `failures` (now `backoff_attempts`) and `scheduled`. ---
+// --- Added (4): `failures` (now `backoff_attempts`) and `scheduled`. ---
 
 #[tokio::test(start_paused = true)]
 async fn status_queries_track_arm_fire_and_reset() {

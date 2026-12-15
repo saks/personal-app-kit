@@ -1,6 +1,6 @@
 /* kit-theme: the shared daisyUI theme set (appLight, appDark, prismaLight,
    prismaDark), the --tint-* utilities and the theme-generic Prisma overrides.
-   From sickness_tracker input.css (#45). Shipped through the app's
+   Shipped through the app's
    scripts/kit-css.sh (docs/tailwind-across-crates.md), which rewrites
    `@plugin "daisyui-theme"` to the app's own daisyui-theme.mjs.
    The Prisma accent rules on daisyUI components (.dock, .dock-active,
@@ -96,8 +96,7 @@
    Palette: Gray #bbbbbb, White #eeeeee, Yellow #fff700, Senape #acc900,
    Lime #96ff00, Green #00c900, Alga #00c99b, Aqua #00d8ff, Cyan #009cff,
    Violet #9e91ff, Purple #bb66ff, Fuchsia #ff44cc, Magenta #ff2f6a,
-   Red #ff5050, Orange #ff6100, Ambra #ff9900. Contrast table and token map:
-   https://github.com/saks/sickness_tracker/issues/45 */
+   Red #ff5050, Orange #ff6100, Ambra #ff9900. */
 @plugin "daisyui-theme" {
   name: "prismaDark";
   color-scheme: dark;
@@ -223,9 +222,9 @@
 }
 
 /* Prisma brand accent: Fuchsia marks "where you are / what is chosen",
-   never meaning. Aqua stays dose + main action; fever, warning and OK
-   colours are untouched. accent = text/icon/border tone (deep in Light),
-   --accent-fill = the vivid swatch for fills with dark ink. #45. */
+   never meaning. Aqua stays the main-action colour; status colours
+   are untouched. accent = text/icon/border tone (deep in Light),
+   --accent-fill = the vivid swatch for fills with dark ink. */
 :is([data-theme="prismaDark"], [data-theme="prismaLight"]) .dock .dock-active {
   color: var(--color-accent);
 }

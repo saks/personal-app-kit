@@ -2,7 +2,7 @@
 # Fail if unit tests are inline in a production .rs file.
 # Layout: `#[cfg(test)] mod tests;` in the parent, body in tests.rs
 # (foo.rs → foo/tests.rs, foo/mod.rs or lib.rs → tests.rs beside it).
-# Port of octo-budget-rs scripts/check-unit-tests.sh. Run from `make check`.
+# Checks unit-test layout. Run from `make check`.
 set -eu
 
 root="$(CDPATH="" cd -- "$(dirname -- "$0")/.." && pwd)"

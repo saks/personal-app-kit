@@ -1,5 +1,5 @@
-//! Plain sync types shared by both apps' engines (sickness_tracker#92):
-//! ST's sealed engine and OB's plain replica. No engine lives here, and the
+//! Plain sync types shared by both apps' engines:
+//! a sealed engine and a plain replica. No engine lives here, and the
 //! crate is wasm-safe.
 //!
 //! - [`SyncTrigger`]: what started a Sync, the union of both apps.

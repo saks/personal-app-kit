@@ -3,15 +3,15 @@
 //! ```ignore
 //! // build.rs, with `kit-build` and `kit-core` as build-dependencies
 //! fn main() {
-//!     match "OCTOBUDGET".parse::<kit_core::EnvPrefix>() {
+//!     match "MY_APP".parse::<kit_core::EnvPrefix>() {
 //!         Ok(prefix) => kit_build::emit_git_info(&prefix),
 //!         Err(err) => println!("cargo:warning=bad env prefix: {err}"),
 //!     }
 //! }
 //! ```
 //!
-//! That sets `OCTOBUDGET_GIT_SHA` (7-char lowercase SHA, or `unknown`) and
-//! `OCTOBUDGET_BUILT_AT` (`YYYY-MM-DD HH:MM UTC`) for `env!`.
+//! That sets `MY_APP_GIT_SHA` (7-char lowercase SHA, or `unknown`) and
+//! `MY_APP_BUILT_AT` (`YYYY-MM-DD HH:MM UTC`) for `env!`.
 
 mod git;
 mod sha;

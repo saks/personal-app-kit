@@ -1,11 +1,11 @@
-//! On-screen keyboard (IME) handling for record forms and sheets.
+//! On-screen keyboard (IME) handling for kit fields and sheets.
 //!
 //! [`bind`] keeps the CSS variable `--ime-bottom` on `<html>` equal to the
 //! height the keyboard covers and scrolls the focused field into view. A
-//! `.record-field`, or a text-entry control inside a `.kit-sheet`
+//! `.kit-field`, or a text-entry control inside a `.kit-sheet`
 //! ([`crate::sheet::Sheet`]), gets the fallback inset when the keyboard is
 //! unmeasured and is revealed on focus and re-measure. While one is focused, a
-//! tap on a `.record-form button`, or on a button, `[role="button"]`, link,
+//! tap on a `.kit-keep-keyboard button`, or on a button, `[role="button"]`, link,
 //! checkbox or radio (or a label for one) inside a `.kit-sheet`, keeps that
 //! focus (so the keyboard stays up) and still clicks the control. Those class
 //! names and the variable are the contract with the app's markup and CSS.

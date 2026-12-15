@@ -190,13 +190,13 @@ fn harness(props: &HarnessProps) -> Html {
 
 fn sheet(variant: SheetVariant, height: SheetHeight, footer: Option<Html>) -> SheetProps {
     yew::props!(SheetProps {
-        test_id: "rename-tag",
-        labelled_by: "rename-tag-title",
+        test_id: "rename-item",
+        labelled_by: "rename-item-title",
         on_dismiss: Callback::noop(),
         variant,
         height,
         panel_class: classes!("bg-base-200", "p-0"),
-        header: Some(html! { <h2 id="rename-tag-title">{ "Rename" }</h2> }),
+        header: Some(html! { <h2 id="rename-item-title">{ "Rename" }</h2> }),
         footer,
         children: Children::new(vec![html! { <input id="name" /> }]),
     })
@@ -229,14 +229,14 @@ fn bottom_markup_has_structure_aria_and_slots_in_order() {
         SheetHeight::Auto,
         Some(html! { <button id="save">{ "Save" }</button> }),
     ));
-    let modal = tag(&html, "data-testid=\"rename-tag\"");
+    let modal = tag(&html, "data-testid=\"rename-item\"");
     assert!(
         modal.contains("class=\"modal modal-open modal-bottom kit-sheet\""),
         "{modal}"
     );
     assert!(modal.contains("role=\"dialog\""));
     assert!(modal.contains("aria-modal=\"true\""));
-    assert!(modal.contains("aria-labelledby=\"rename-tag-title\""));
+    assert!(modal.contains("aria-labelledby=\"rename-item-title\""));
     assert!(!modal.contains("aria-describedby"));
     assert!(!modal.contains("data-kit-sheet-exit"));
     let panel = tag(&html, "kit-sheet-panel");
@@ -248,7 +248,7 @@ fn bottom_markup_has_structure_aria_and_slots_in_order() {
     assert!(!panel.contains("style="));
     let order = [
         "kit-sheet-panel",
-        "id=\"rename-tag-title\"",
+        "id=\"rename-item-title\"",
         "class=\"kit-sheet-body\"",
         "id=\"name\"",
         "class=\"kit-sheet-foot\"",
@@ -274,7 +274,7 @@ fn no_footer_renders_no_foot() {
 #[test]
 fn alert_markup_announces_and_describes() {
     let html = render(sheet(alert(), SheetHeight::Auto, None));
-    let modal = tag(&html, "data-testid=\"rename-tag\"");
+    let modal = tag(&html, "data-testid=\"rename-item\"");
     assert!(
         modal.contains("class=\"modal modal-open kit-sheet kit-sheet-alert\""),
         "{modal}"
@@ -305,7 +305,7 @@ fn exiting_sheet_is_marked_for_the_exit_animation() {
         Phase::Exiting,
     );
     assert!(
-        tag(&html, "data-testid=\"rename-tag\"").contains("data-kit-sheet-exit"),
+        tag(&html, "data-testid=\"rename-item\"").contains("data-kit-sheet-exit"),
         "{html}"
     );
 }

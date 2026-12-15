@@ -1,4 +1,4 @@
-//! The shared Android WorkManager background-sync job (sickness_tracker#96).
+//! The shared Android WorkManager background-sync job.
 //!
 //! The Android library under `android/` carries `SyncWorker`
 //! (`com.saksmlz.kit.android`), so the JNI symbol of `runSync` is fixed by
@@ -65,8 +65,8 @@ pub use result::WorkerResult;
 ///     BackgroundSync {
 ///         init_logs: Some(init_logs),
 ///         run: run_blocking,
-///         lib_name: lib_name!("sickness_tracker_lib"),
-///         log_tag: kit_core::log_tag!("sickness-tracker"),
+///         lib_name: lib_name!("my_app_lib"),
+///         log_tag: kit_core::log_tag!("my-app"),
 ///         schedule: schedule!(Duration::from_secs(10), Duration::from_secs(30)),
 ///     }
 /// }
@@ -87,8 +87,8 @@ macro_rules! background_sync {
 /// name is a build error, so the value cannot fail at run time.
 ///
 /// ```
-/// let name = tauri_plugin_kit_android::lib_name!("sickness_tracker_lib");
-/// assert_eq!(name.as_str(), "sickness_tracker_lib");
+/// let name = tauri_plugin_kit_android::lib_name!("my_app_lib");
+/// assert_eq!(name.as_str(), "my_app_lib");
 /// ```
 ///
 /// ```compile_fail
