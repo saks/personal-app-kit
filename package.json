@@ -18,6 +18,10 @@
       "types": "./kit-e2e/dist/viewport.d.ts",
       "default": "./kit-e2e/dist/viewport.js"
     },
+    "./sheet": {
+      "types": "./kit-e2e/dist/sheet.d.ts",
+      "default": "./kit-e2e/dist/sheet.js"
+    },
     "./clock": {
       "types": "./kit-e2e/dist/clock.d.ts",
       "default": "./kit-e2e/dist/clock.js"

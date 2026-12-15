@@ -21,6 +21,8 @@ Additive (saks/personal-app-kit#46, phase 3 part 1: unsaved-input guard). Detent
 
   Adoption: nothing changes for sheets that do not set `edits`. For a sheet with unsaved input, derive `Edits` from the draft, make sure Save / confirm close with `Programmatic` (or unmount at once), then `Swipe::Dismiss` can be turned on.
 
+- `@saks/kit-e2e`: new in-worker entry `@saks/kit-e2e/sheet` with `swipeSheet(testId, { to, speed })` (additive). It drags the `.kit-sheet-handle` of the sheet with that `data-testid` down to `to` of the panel height and releases, dispatching Pointer Events on the handle (Sickness Tracker's #226 approach, since WebKitGTK's WebDriver pointer actions don't reach the handle's listeners). `speed` is `"slow"` (default) or `"fast"` (a fling). The pure step list `swipeSteps` is unit-tested. Apps can replace their own synthetic handle drags with it.
+
 - kit-ui `Sheet`: internal split only, no API change. `SheetProps`, `SheetVariant` and `Swipe` moved to `sheet/props.rs`; the pure dismissal decisions moved to `sheet/dismiss/rules.rs`. Public paths are unchanged.
 
 ## v0.3.0
