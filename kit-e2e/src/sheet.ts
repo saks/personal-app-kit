@@ -2,8 +2,7 @@
  * `saks/kit-e2e/sheet: synthetic swipe-down on a kit-ui `Sheet` handle, for app e2e.
  *
  * WebKitGTK's WebDriver pointer actions don't reach the handle's Pointer Events
- * listeners, so the drag is dispatched as Pointer Events on `.kit-sheet-handle`
- * (the approach of Sickness Tracker's #226 swipe spec).
+ * listeners, so the drag is dispatched as Pointer Events on `.kit-sheet-handle`.
  */
 import { query, testIdSelector } from "./dom.ts";
 

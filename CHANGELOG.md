@@ -15,13 +15,13 @@ Additive (saks/personal-app-kit#46, phase 3 part 1: unsaved-input guard). Detent
   - Guarded reasons: `Backdrop`, `Escape` (including Android Back), `Swipe`, `CloseButton`. `Programmatic` is never guarded, so Save / confirm paths close without asking; an app that wants a silent discard calls `request_dismiss(Programmatic)`.
   - One question at a time: a guarded request while a question is outstanding does nothing. Once the question is answered or every `PendingDismiss` clone is dropped, the next request asks again.
   - The keyboard rules come first and are unchanged: with the keyboard up, the first backdrop tap or Escape only blurs the field.
-  - A guarded swipe settles the panel back to its open position (200 ms, instant under reduced motion), then the question shows.
+  - A guarded swipe settles the panel back to its open position, then the question shows: when the snap-back transition ends, or after its 250 ms fallback, whichever comes first, and only once. Under reduced motion the snap is instant and the question shows at once.
   - `SheetEscape::Custom` is unchanged; if its handler calls `request_dismiss(Escape)`, that goes through the guard.
   - The kit ships no question copy or markup. The app renders the question, for example as its own `Alert` sheet beside the guarded one, with `ReturnFocus::Previous`.
 
   Adoption: nothing changes for sheets that do not set `edits`. For a sheet with unsaved input, derive `Edits` from the draft, make sure Save / confirm close with `Programmatic` (or unmount at once), then `Swipe::Dismiss` can be turned on.
 
-- `@saks/kit-e2e`: new in-worker entry `@saks/kit-e2e/sheet` with `swipeSheet(testId, { to, speed })` (additive). It drags the `.kit-sheet-handle` of the sheet with that `data-testid` down to `to` of the panel height and releases, dispatching Pointer Events on the handle (Sickness Tracker's #226 approach, since WebKitGTK's WebDriver pointer actions don't reach the handle's listeners). `speed` is `"slow"` (default) or `"fast"` (a fling). The pure step list `swipeSteps` is unit-tested. Apps can replace their own synthetic handle drags with it.
+- `@saks/kit-e2e`: new in-worker entry `@saks/kit-e2e/sheet` with `swipeSheet(testId, { to, speed })` (additive). It drags the `.kit-sheet-handle` of the sheet with that `data-testid` down to `to` of the panel height and releases, dispatching Pointer Events on the handle (WebKitGTK's WebDriver pointer actions don't reach its listeners). `speed` is `"slow"` (default) or `"fast"` (a fling). The pure step list `swipeSteps` is unit-tested. Apps can replace their own synthetic handle drags with it.
 
 - kit-ui `Sheet`: internal split only, no API change. `SheetProps`, `SheetVariant` and `Swipe` moved to `sheet/props.rs`; the pure dismissal decisions moved to `sheet/dismiss/rules.rs`. Public paths are unchanged.
 

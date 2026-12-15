@@ -73,9 +73,6 @@ pub(crate) struct Press {
 pub(crate) const TAP_SLOP_PX: f64 = 8.0;
 pub(super) const BOTTOM_EXIT_MS: i32 = 180;
 const ALERT_EXIT_MS: i32 = 120;
-/// Snap-back of a guarded swipe before the question shows; matches the
-/// 200 ms `data-kit-sheet-snap` transition in `css/sheet.css`.
-pub(super) const SWIPE_SETTLE_MS: i32 = 200;
 
 pub(crate) fn escape_outcome(
     phase: Phase,

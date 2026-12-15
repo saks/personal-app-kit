@@ -99,7 +99,11 @@ pub fn sheet(props: &SheetProps) -> Html {
     };
     // Re-recorded every render, so the guard sees the latest edits and
     // discard runs the latest on_dismiss.
-    guard.update(&props.edits, dismisser.clone());
+    let discard = {
+        let dismisser = dismisser.clone();
+        Callback::from(move |reason| dismisser.request_unguarded(reason))
+    };
+    guard.update(&props.edits, discard);
     // Re-bound every render, so the handle always uses the latest on_dismiss.
     props.handle.bind(dismisser.clone());
     use_effect_with(props.handle.clone(), |handle| {

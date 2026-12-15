@@ -65,61 +65,49 @@ pub(crate) struct Dismisser {
     pub guard: Rc<Guard>,
 }
 
+/// A guarded question that `request` did not emit.
+#[derive(Clone, PartialEq)]
+pub(crate) enum Question {
+    /// Already emitted to the app (or already outstanding).
+    Asked,
+    /// A guarded swipe: emit once the panel has settled back.
+    AfterSettle(PendingDismiss),
+}
+
 /// What a dismissal request did.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq)]
 pub(crate) enum Request {
     /// The exit started (or `on_dismiss` fired at once).
     Exiting,
-    /// The unsaved-input guard stopped it: the sheet stays open and the app
-    /// got (or already has) a question.
-    Guarded,
+    /// The unsaved-input guard stopped it: the sheet stays open.
+    Guarded(Question),
     /// Nothing happened: the sheet is already exiting.
     Ignored,
 }
 
 impl Dismisser {
     /// Asks to close with `reason`. On an open sheet with unsaved edits, a
-    /// guarded reason asks the app instead (see `guard`).
+    /// guarded reason asks the app instead (see `guard`). A guarded swipe
+    /// hands its question back, so the drag adapter can emit it once the
+    /// panel has settled.
     pub fn request(&self, reason: DismissReason) -> Request {
         if self.phase.get() == Phase::Exiting {
             return Request::Ignored;
         }
         match self.guard.check(reason) {
             GuardCheck::Close => {}
-            GuardCheck::Ignore => return Request::Guarded,
+            GuardCheck::Ignore => return Request::Guarded(Question::Asked),
             GuardCheck::Ask => {
                 let pending = self.guard.ask(reason);
-                self.ask_after_settle(reason, pending);
-                return Request::Guarded;
+                if reason == DismissReason::Swipe && motion() == Motion::Full {
+                    return Request::Guarded(Question::AfterSettle(pending));
+                }
+                self.guard.emit(pending);
+                return Request::Guarded(Question::Asked);
             }
         }
         self.request_unguarded(reason);
         Request::Exiting
-    }
-
-    /// Emits the question. After a swipe the panel first settles back to its
-    /// open position (200 ms, instant under reduced motion), then the
-    /// question shows. A question resolved or dropped meanwhile is not shown.
-    fn ask_after_settle(&self, reason: DismissReason, pending: PendingDismiss) {
-        let delay = match (reason, motion()) {
-            (DismissReason::Swipe, Motion::Full) => Some(SWIPE_SETTLE_MS),
-            _ => None,
-        };
-        let (Some(delay), Some(window)) = (delay, web_sys::window()) else {
-            self.guard.emit(pending);
-            return;
-        };
-        let guard = self.guard.clone();
-        let alive = self.alive.clone();
-        let later = Closure::once_into_js(move || {
-            if alive.get() && !pending.is_resolved() {
-                guard.emit(pending);
-            }
-        });
-        // On error the closure (and its token) is dropped with the Err, which
-        // releases the slot, so the next request asks again.
-        let _ = window
-            .set_timeout_with_callback_and_timeout_and_arguments_0(later.unchecked_ref(), delay);
     }
 
     /// Starts the exit for `reason` without consulting the guard (unless one

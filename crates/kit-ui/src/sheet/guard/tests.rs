@@ -3,9 +3,11 @@ use std::rc::Rc;
 
 use yew::prelude::*;
 
-use super::{Edits, Guard, GuardCheck, PendingDismiss, check};
-use crate::sheet::dismiss::{DismissReason, Dismisser, Phase};
-use crate::sheet::{SheetVariant, Swipe};
+use super::{Edits, EditsKind, Guard, GuardCheck, PendingDismiss, QuestionState, check};
+
+use crate::sheet::dismiss::DismissReason;
+use EditsKind::{Clean, Unsaved};
+use QuestionState::{None, Outstanding};
 
 const GUARDED: [DismissReason; 4] = [
     DismissReason::Backdrop,
@@ -14,21 +16,8 @@ const GUARDED: [DismissReason; 4] = [
     DismissReason::CloseButton,
 ];
 
-/// A dismisser whose on_dismiss records the reasons it receives.
-fn dismisser(guard: &Rc<Guard>, seen: &Rc<RefCell<Vec<DismissReason>>>) -> Dismisser {
-    let seen = seen.clone();
-    Dismisser {
-        phase: Rc::new(std::cell::Cell::new(Phase::Open)),
-        alive: Rc::new(std::cell::Cell::new(true)),
-        modal: NodeRef::default(),
-        variant: SheetVariant::Bottom { swipe: Swipe::Off },
-        on_dismiss: Callback::from(move |reason| seen.borrow_mut().push(reason)),
-        rerender: Callback::noop(),
-        guard: guard.clone(),
-    }
-}
-
-/// A guard on an unsaved sheet that records every question it is asked.
+/// A guard on an unsaved sheet. `asked` records every question, `seen` every
+/// reason a discard runs unguarded.
 fn unsaved(
     asked: &Rc<RefCell<Vec<PendingDismiss>>>,
 ) -> (Rc<Guard>, Rc<RefCell<Vec<DismissReason>>>) {
@@ -38,7 +27,11 @@ fn unsaved(
     let edits = Edits::Unsaved(Callback::from(move |pending| {
         asked_in.borrow_mut().push(pending);
     }));
-    guard.update(&edits, dismisser(&guard, &seen));
+    let recorder = seen.clone();
+    guard.update(
+        &edits,
+        Callback::from(move |reason| recorder.borrow_mut().push(reason)),
+    );
     (guard, seen)
 }
 
@@ -55,10 +48,10 @@ fn request(guard: &Rc<Guard>, reason: DismissReason) -> GuardCheck {
 #[test]
 fn guarded_reason_table() {
     for reason in GUARDED {
-        assert_eq!(check(true, reason, false), GuardCheck::Ask, "{reason:?}");
+        assert_eq!(check(Unsaved, reason, None), GuardCheck::Ask, "{reason:?}");
     }
     assert_eq!(
-        check(true, DismissReason::Programmatic, false),
+        check(Unsaved, DismissReason::Programmatic, None),
         GuardCheck::Close
     );
 }
@@ -66,15 +59,19 @@ fn guarded_reason_table() {
 #[test]
 fn clean_never_asks() {
     for reason in GUARDED.into_iter().chain([DismissReason::Programmatic]) {
-        assert_eq!(check(false, reason, false), GuardCheck::Close, "{reason:?}");
-        assert_eq!(check(false, reason, true), GuardCheck::Close, "{reason:?}");
+        assert_eq!(check(Clean, reason, None), GuardCheck::Close, "{reason:?}");
+        assert_eq!(
+            check(Clean, reason, Outstanding),
+            GuardCheck::Close,
+            "{reason:?}"
+        );
     }
 }
 
 #[test]
 fn programmatic_never_asks_even_while_a_question_is_outstanding() {
     assert_eq!(
-        check(true, DismissReason::Programmatic, true),
+        check(Unsaved, DismissReason::Programmatic, Outstanding),
         GuardCheck::Close
     );
 }
@@ -126,23 +123,47 @@ fn a_dropped_token_releases_the_slot() {
 }
 
 #[test]
-fn discard_resolves_the_question_once_with_the_original_reason() {
-    // The exit itself calls web_sys, which host tests cannot run; that
-    // discard reaches on_dismiss with the original reason is covered by the
-    // app e2e.
+fn discard_runs_the_original_reason_unguarded_exactly_once() {
     for reason in GUARDED {
         let asked = Rc::new(RefCell::new(Vec::new()));
-        let (guard, _) = unsaved(&asked);
+        let (guard, seen) = unsaved(&asked);
         assert_eq!(request(&guard, reason), GuardCheck::Ask);
         let pending = asked.borrow()[0].clone();
-        assert_eq!(pending.reason(), reason);
-        assert!(!pending.is_resolved());
-        // Unmounted: discard resolves without running the exit.
-        guard.release();
         pending.discard();
-        assert!(pending.is_resolved());
-        assert!(pending.clone().is_resolved());
+        assert_eq!(*seen.borrow(), vec![reason]);
+        // A second discard does nothing.
+        pending.clone().discard();
+        assert_eq!(*seen.borrow(), vec![reason]);
     }
+}
+
+#[test]
+fn discard_after_keep_does_nothing() {
+    let asked = Rc::new(RefCell::new(Vec::new()));
+    let (guard, seen) = unsaved(&asked);
+    request(&guard, DismissReason::Backdrop);
+    let pending = asked.borrow()[0].clone();
+    pending.keep();
+    pending.discard();
+    assert!(seen.borrow().is_empty());
+}
+
+#[test]
+fn discard_after_release_does_nothing() {
+    let asked = Rc::new(RefCell::new(Vec::new()));
+    let (guard, seen) = unsaved(&asked);
+    request(&guard, DismissReason::Swipe);
+    let pending = asked.borrow()[0].clone();
+    guard.release();
+    pending.discard();
+    assert!(seen.borrow().is_empty());
+    assert!(pending.is_resolved());
+}
+
+#[test]
+fn edits_kind_follows_the_variant() {
+    assert_eq!(Edits::Clean.kind(), Clean);
+    assert_eq!(Edits::Unsaved(Callback::noop()).kind(), Unsaved);
 }
 
 #[test]
