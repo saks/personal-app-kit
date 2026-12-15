@@ -4,6 +4,25 @@ All kit crates share one version (see `RELEASING.md`). Newest first.
 
 This file starts with the first release. Earlier work is in the git history and the merged PRs.
 
+## v0.3.1
+
+Additive (saks/personal-app-kit#46, phase 3 part 1: unsaved-input guard). Detents are not part of this release.
+
+- kit-ui `Sheet`: optional unsaved-input guard.
+
+  - New prop `SheetProps::edits: Edits` (`#[prop_or_default]`, default `Edits::Clean`). `Edits::{Clean, Unsaved(Callback<PendingDismiss>)}`: the unsaved state carries the handler that shows the question, so "dirty" cannot be declared without saying what happens. Apps derive it from their typed draft compared with the saved value, not from a `bool` flag.
+  - New `PendingDismiss`: proof that a guarded dismissal is waiting. Only the kit creates it; clones share one question and `PartialEq` compares by identity. `reason()`, `discard()` (runs the stopped dismissal unguarded: normal exit, then `on_dismiss` with the original reason) and `keep()` (the sheet stays as it was). One-shot: the first answer wins; later calls and calls after the sheet unmounts do nothing.
+  - Guarded reasons: `Backdrop`, `Escape` (including Android Back), `Swipe`, `CloseButton`. `Programmatic` is never guarded, so Save / confirm paths close without asking; an app that wants a silent discard calls `request_dismiss(Programmatic)`.
+  - One question at a time: a guarded request while a question is outstanding does nothing. Once the question is answered or every `PendingDismiss` clone is dropped, the next request asks again.
+  - The keyboard rules come first and are unchanged: with the keyboard up, the first backdrop tap or Escape only blurs the field.
+  - A guarded swipe settles the panel back to its open position (200 ms, instant under reduced motion), then the question shows.
+  - `SheetEscape::Custom` is unchanged; if its handler calls `request_dismiss(Escape)`, that goes through the guard.
+  - The kit ships no question copy or markup. The app renders the question, for example as its own `Alert` sheet beside the guarded one, with `ReturnFocus::Previous`.
+
+  Adoption: nothing changes for sheets that do not set `edits`. For a sheet with unsaved input, derive `Edits` from the draft, make sure Save / confirm close with `Programmatic` (or unmount at once), then `Swipe::Dismiss` can be turned on.
+
+- kit-ui `Sheet`: internal split only, no API change. `SheetProps`, `SheetVariant` and `Swipe` moved to `sheet/props.rs`; the pure dismissal decisions moved to `sheet/dismiss/rules.rs`. Public paths are unchanged.
+
 ## v0.3.0
 
 **Breaking** (saks/personal-app-kit#46, phase 2). Turns `## Unreleased` (the #49 marker renames) plus swipe-down, the alert footer fix and the scrim move into one release.

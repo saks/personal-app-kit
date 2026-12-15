@@ -15,6 +15,7 @@ fn dismisser() -> Dismisser {
         variant: SheetVariant::Bottom { swipe: Swipe::Off },
         on_dismiss: Callback::noop(),
         rerender: Callback::noop(),
+        guard: Rc::new(crate::sheet::guard::Guard::default()),
     }
 }
 
