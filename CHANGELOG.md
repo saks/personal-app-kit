@@ -4,6 +4,20 @@ All kit crates share one version (see `RELEASING.md`). Newest first.
 
 This file starts with the first release. Earlier work is in the git history and the merged PRs.
 
+## v0.2.5
+
+- kit-ui `Sheet` backdrop hook, **additive** (saks/personal-app-kit#46). No Rust API or markup change.
+
+  - New documented CSS custom property `--kit-sheet-backdrop`: the sheet's `.modal-backdrop` uses it as its background colour, on top of daisyUI's `.modal` scrim, and its existing open/close opacity fade takes that colour from transparent and back (instant under `prefers-reduced-motion: reduce`). Default `transparent`, so an app that doesn't set it looks exactly as on v0.2.4. The kit never declares it, so it works when set on `:root` / `html` or on `.kit-sheet`.
+  - The backdrop now covers the whole viewport (`position: fixed; inset: 0`), including the sheet's keyboard padding and the Alert's margins, so an app scrim has no gaps. Invisible while the property is unset.
+  - Docs: the reference `scripts/kit-css.sh` in `docs/tailwind-across-crates.md` lists crates with POSIX `set -- kit-theme …` and passes `"$@"`, which fixes shellcheck SC2086 with more than one crate (no disable comment).
+
+  Migration (from v0.2.4):
+
+  1. Bump every kit pin to `v0.2.5` in lockstep.
+  2. Optional: set the app's scrim, for example `.kit-sheet { --kit-sheet-backdrop: color-mix(in oklab, var(--color-neutral) 60%, transparent); }` in `input.css` (ST's pre-kit `bg-neutral/60`).
+  3. Optional: in the app's own `scripts/kit-css.sh`, replace `KIT_CRATES="…"` / `$KIT_CRATES` with `set -- kit-theme kit-ui` / `"$@"` and drop any `# shellcheck disable=SC2086`.
+
 ## v0.2.4
 
 - kit-ui: `sheet::Sheet`, one shared Yew bottom sheet / centred alert that owns the behaviour, not the look (saks/personal-app-kit#46, phase 1). Additive; no existing public API changes.

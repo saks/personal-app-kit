@@ -309,3 +309,58 @@ fn exiting_sheet_is_marked_for_the_exit_animation() {
         "{html}"
     );
 }
+
+const SHEET_CSS: &str = include_str!("../../css/sheet.css");
+
+/// The declaration block of the first rule whose selector list is exactly `selector`.
+fn css_rule<'a>(selector: &str) -> &'a str {
+    let open = format!("\n{selector} {{\n");
+    let start = SHEET_CSS
+        .find(&open)
+        .unwrap_or_else(|| panic!("no rule {selector}"))
+        + open.len();
+    let end = start + SHEET_CSS[start..].find('}').unwrap();
+    &SHEET_CSS[start..end]
+}
+
+#[test]
+fn backdrop_reads_the_documented_scrim_property_defaulting_to_v0_2_4() {
+    let rule = css_rule(".kit-sheet > .modal-backdrop");
+    assert!(
+        rule.contains("background-color: var(--kit-sheet-backdrop, transparent);"),
+        "{rule}"
+    );
+    assert!(
+        rule.contains("position: fixed;") && rule.contains("inset: 0;"),
+        "{rule}"
+    );
+    // The kit only reads the property, so a value on :root/html or on
+    // .kit-sheet both reach the backdrop.
+    assert!(!SHEET_CSS.contains("--kit-sheet-backdrop:"));
+}
+
+#[test]
+fn backdrop_fade_stays_instant_under_reduced_motion() {
+    let reduced = &SHEET_CSS[SHEET_CSS
+        .find("@media (prefers-reduced-motion: reduce)")
+        .unwrap()..];
+    let block = &reduced[..reduced.find("animation: none;").unwrap()];
+    assert!(block.contains(".kit-sheet > .modal-backdrop,"), "{block}");
+    assert!(
+        block.contains(".kit-sheet[data-kit-sheet-exit] > .modal-backdrop,"),
+        "{block}"
+    );
+}
+
+#[test]
+fn backdrop_markup_is_the_styled_element() {
+    for variant in [SheetVariant::Bottom, alert()] {
+        let html = render(sheet(variant, SheetHeight::Auto, None));
+        let backdrop = tag(&html, "modal-backdrop");
+        assert!(backdrop.contains("class=\"modal-backdrop\""), "{backdrop}");
+        assert!(
+            html.find("kit-sheet-panel").unwrap() < html.find("modal-backdrop").unwrap(),
+            "{html}"
+        );
+    }
+}
