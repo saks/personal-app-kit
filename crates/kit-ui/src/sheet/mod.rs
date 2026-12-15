@@ -26,7 +26,8 @@
 //! - Dismissal: [`on_dismiss`](SheetProps::on_dismiss) with a [`DismissReason`]
 //!   after the exit animation. The app unmounts the sheet; it never removes
 //!   itself. While the keyboard is up, a backdrop tap or an Escape only blurs
-//!   the focused field.
+//!   the focused field. The app's own ✕ / Cancel asks through a
+//!   [`SheetHandle`] with [`DismissReason::CloseButton`], so it animates too.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -41,7 +42,7 @@ mod dismiss;
 mod focus;
 mod height;
 
-pub use dismiss::{DismissReason, SheetEscape};
+pub use dismiss::{DismissReason, SheetEscape, SheetHandle, use_sheet_handle};
 pub use focus::{InitialFocus, ReturnFocus};
 pub use height::{Percent, PercentError, SheetHeight};
 
@@ -97,9 +98,16 @@ pub struct SheetProps {
     pub test_id: AttrValue,
     /// Id of the app-rendered heading, set on `aria-labelledby`.
     pub labelled_by: AttrValue,
-    /// The sheet asks to close, after its exit animation for `Backdrop` and
-    /// `Escape`. The app unmounts it; the sheet never closes itself.
+    /// The sheet asks to close, after its exit animation (every reason except
+    /// `Programmatic`, unless reduced motion). The app **must** unmount the
+    /// sheet here; it never closes itself. If it stays mounted, it returns to
+    /// open one tick later.
     pub on_dismiss: Callback<DismissReason>,
+    /// Lets app code (a ✕, Cancel, or a `SheetEscape::Custom` handler) request
+    /// an animated dismissal. Optional: the sheet also provides its handle as
+    /// a context to its header, body and footer.
+    #[prop_or_default]
+    pub handle: SheetHandle,
     #[prop_or_default]
     pub variant: SheetVariant,
     #[prop_or_default]
@@ -141,6 +149,12 @@ pub fn sheet(props: &SheetProps) -> Html {
         on_dismiss: props.on_dismiss.clone(),
         rerender: Callback::from(move |()| force.force_update()),
     };
+    // Re-bound every render, so the handle always uses the latest on_dismiss.
+    props.handle.bind(dismisser.clone());
+    use_effect_with(props.handle.clone(), |handle| {
+        let handle = handle.clone();
+        move || handle.unbind()
+    });
     {
         let dismisser = dismisser.clone();
         let escape = props.escape.clone();
@@ -166,7 +180,7 @@ pub fn sheet(props: &SheetProps) -> Html {
             move || {
                 alive.set(false);
                 drop(background);
-                focus::focus_on_close(&return_focus.borrow(), previous);
+                focus::focus_on_close(&return_focus.borrow(), previous, host.as_ref());
             }
         });
     }
@@ -174,9 +188,14 @@ pub fn sheet(props: &SheetProps) -> Html {
         SheetVariant::Bottom => Some(backdrop_handlers(&dismisser, &press)),
         SheetVariant::Alert { .. } => None,
     };
+    let content = view(props, &modal_ref, &panel_ref, phase.get(), backdrop);
     portal_into(
         host,
-        view(props, &modal_ref, &panel_ref, phase.get(), backdrop),
+        html! {
+            <ContextProvider<SheetHandle> context={props.handle.clone()}>
+                { content }
+            </ContextProvider<SheetHandle>>
+        },
     )
 }
 

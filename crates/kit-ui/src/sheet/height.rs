@@ -4,11 +4,36 @@
 
 use std::fmt;
 
-/// A percentage of `dvh` in `1..=100`, parsed once with [`TryFrom<u8>`].
+/// A percentage of `dvh` in `1..=100`: [`Percent::new`] for literals (checked
+/// at compile time), [`TryFrom<u8>`] for runtime values.
+///
+/// ```
+/// use kit_ui::sheet::{Percent, SheetHeight};
+///
+/// let height = SheetHeight::Max(Percent::new::<85>());
+/// assert_eq!(height.style().as_deref(), Some("--kit-sheet-max: 85dvh;"));
+/// ```
+///
+/// An out-of-range literal does not build:
+///
+/// ```compile_fail
+/// let _ = kit_ui::sheet::Percent::new::<0>();
+/// ```
+///
+/// ```compile_fail
+/// let _ = kit_ui::sheet::Percent::new::<101>();
+/// ```
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Percent(u8);
 
 impl Percent {
+    /// `N` percent, checked at compile time: `N` outside `1..=100` fails the
+    /// build, so nothing can fail at run time.
+    pub const fn new<const N: u8>() -> Self {
+        const { assert!(N >= 1 && N <= 100, "Percent must be in 1..=100") };
+        Self(N)
+    }
+
     /// The value, always in `1..=100`.
     pub const fn get(self) -> u8 {
         self.0

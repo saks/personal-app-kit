@@ -23,6 +23,13 @@ fn alert() -> SheetVariant {
 }
 
 #[test]
+fn percent_new_checks_literals_at_compile_time() {
+    assert_eq!(Percent::new::<1>().get(), 1);
+    assert_eq!(Percent::new::<85>(), pct(85));
+    assert_eq!(Percent::new::<100>().get(), 100);
+}
+
+#[test]
 fn percent_accepts_1_to_100_only() {
     assert_eq!(Percent::try_from(0), Err(PercentError::Zero));
     assert_eq!(pct(1).get(), 1);

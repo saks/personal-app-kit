@@ -1,8 +1,9 @@
-//! The one dismissal path: every request goes through [`Dismisser::request`]
-//! with a [`DismissReason`], so a later guard can answer before the exit runs.
-//! The decisions themselves are pure functions over typed inputs.
+//! The one dismissal path: every request (backdrop, Escape, [`SheetHandle`])
+//! goes through `Dismisser::request` with a [`DismissReason`], so a later
+//! guard can answer before the exit runs. The decisions themselves are pure
+//! functions over typed inputs.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use wasm_bindgen::JsCast;
@@ -21,7 +22,12 @@ pub enum DismissReason {
     Escape,
     /// Swipe-down. Reserved: nothing emits it yet.
     Swipe,
-    /// The app closes the sheet itself. It has no kit exit animation.
+    /// The app's own close control (✕ or Cancel), through
+    /// [`SheetHandle::request_dismiss`]. Animated like `Backdrop` and
+    /// `Escape`, and it closes even while the keyboard is up (no blur first).
+    CloseButton,
+    /// The app closes the sheet after an action (for example after Save):
+    /// `on_dismiss` fires at once, with no exit animation.
     Programmatic,
 }
 
@@ -33,8 +39,10 @@ pub enum SheetEscape {
     #[default]
     Dismiss,
     /// The callback gets the key and decides: it handles it (for example clears
-    /// a search field and the sheet stays), or closes the sheet itself by
-    /// unmounting it. The sheet does not dismiss on its own.
+    /// a search field and the sheet stays), or closes the sheet with the exit
+    /// animation by calling
+    /// `handle.request_dismiss(DismissReason::Escape)` on the sheet's
+    /// [`SheetHandle`]. The sheet does not dismiss on its own.
     Custom(Callback<()>),
 }
 
@@ -64,6 +72,14 @@ pub(crate) enum Phase {
 pub(crate) enum Exit {
     Now,
     AfterMs(i32),
+}
+
+/// After `on_dismiss` and one more tick: the app unmounted the sheet, or it
+/// didn't and the sheet must come back instead of staying frozen mid-exit.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum AfterExit {
+    Unmounted,
+    Reopen,
 }
 
 /// What an Escape that reaches the sheet does.
@@ -133,12 +149,24 @@ pub(crate) const fn exit_for(
 ) -> Exit {
     match (reason, motion) {
         (DismissReason::Programmatic, _) | (_, Motion::Reduced) => Exit::Now,
-        (DismissReason::Backdrop | DismissReason::Escape | DismissReason::Swipe, Motion::Full) => {
-            match variant {
-                SheetVariant::Bottom => Exit::AfterMs(BOTTOM_EXIT_MS),
-                SheetVariant::Alert { .. } => Exit::AfterMs(ALERT_EXIT_MS),
-            }
-        }
+        (
+            DismissReason::Backdrop
+            | DismissReason::Escape
+            | DismissReason::Swipe
+            | DismissReason::CloseButton,
+            Motion::Full,
+        ) => match variant {
+            SheetVariant::Bottom => Exit::AfterMs(BOTTOM_EXIT_MS),
+            SheetVariant::Alert { .. } => Exit::AfterMs(ALERT_EXIT_MS),
+        },
+    }
+}
+
+pub(crate) const fn after_exit(alive: bool) -> AfterExit {
+    if alive {
+        AfterExit::Reopen
+    } else {
+        AfterExit::Unmounted
     }
 }
 
@@ -178,11 +206,11 @@ impl Dismisser {
                     self.on_dismiss.emit(reason);
                     return;
                 };
-                let alive = self.alive.clone();
-                let on_dismiss = self.on_dismiss.clone();
+                let this = self.clone();
                 let later = Closure::once_into_js(move || {
-                    if alive.get() {
-                        on_dismiss.emit(reason);
+                    if this.alive.get() {
+                        this.on_dismiss.emit(reason);
+                        this.reopen_if_still_mounted();
                     }
                 });
                 if window
@@ -196,6 +224,23 @@ impl Dismisser {
                 }
             }
         }
+    }
+
+    /// One tick after `on_dismiss`: if the app kept the sheet mounted, leave
+    /// the exit state so the UI is not frozen with the panel off-screen.
+    fn reopen_if_still_mounted(&self) {
+        let Some(window) = web_sys::window() else {
+            return;
+        };
+        let this = self.clone();
+        let tick = Closure::once_into_js(move || {
+            if after_exit(this.alive.get()) == AfterExit::Reopen {
+                this.phase.set(Phase::Open);
+                this.rerender.emit(());
+            }
+        });
+        let _ =
+            window.set_timeout_with_callback_and_timeout_and_arguments_0(tick.unchecked_ref(), 0);
     }
 
     pub fn keyboard(&self) -> Keyboard {
@@ -245,3 +290,61 @@ pub(crate) fn blur_active() {
         let _ = active.blur();
     }
 }
+
+/// Lets app code ask its sheet to close through the same path as the backdrop
+/// and Escape. Create it with [`use_sheet_handle`] and pass it as
+/// [`SheetProps::handle`](super::SheetProps::handle), or read it inside the
+/// sheet's header, body or footer with `use_context::<SheetHandle>()`.
+///
+/// ```ignore
+/// let handle = use_sheet_handle();
+/// let close = {
+///     let handle = handle.clone();
+///     Callback::from(move |_: MouseEvent| handle.request_dismiss(DismissReason::CloseButton))
+/// };
+/// ```
+#[derive(Clone, Default)]
+pub struct SheetHandle(Rc<RefCell<Option<Dismisser>>>);
+
+impl PartialEq for SheetHandle {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl SheetHandle {
+    /// Plays the exit (none under reduced motion or for
+    /// [`DismissReason::Programmatic`]), then emits the sheet's `on_dismiss`
+    /// with `reason`. A no-op when no sheet is bound or an exit is running.
+    pub fn request_dismiss(&self, reason: DismissReason) {
+        if let Some(dismisser) = self.bound() {
+            dismisser.request(reason);
+        }
+    }
+
+    /// The sheet's current dismisser, cloned so no borrow is held while it runs.
+    pub(crate) fn bound(&self) -> Option<Dismisser> {
+        self.0.try_borrow().ok().and_then(|slot| slot.clone())
+    }
+
+    pub(crate) fn bind(&self, dismisser: Dismisser) {
+        if let Ok(mut slot) = self.0.try_borrow_mut() {
+            *slot = Some(dismisser);
+        }
+    }
+
+    pub(crate) fn unbind(&self) {
+        if let Ok(mut slot) = self.0.try_borrow_mut() {
+            *slot = None;
+        }
+    }
+}
+
+/// A [`SheetHandle`] owned by the calling component, stable across renders.
+#[hook]
+pub fn use_sheet_handle() -> SheetHandle {
+    (*use_memo((), |_| SheetHandle::default())).clone()
+}
+
+#[cfg(test)]
+mod tests;
