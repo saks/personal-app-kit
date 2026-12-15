@@ -10,7 +10,9 @@ use yew::prelude::*;
 
 /// `id` of the single overlay root under `<body>` that holds every overlay host.
 pub const OVERLAY_ROOT_ID: &str = "form-overlay-root";
-const FOCUSABLE: &str = "button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])";
+/// Tab-trap candidates. Elements inside `[hidden]` or `[inert]` subtrees are skipped
+/// separately (see [`focusables`]).
+const FOCUSABLE: &str = "button:not([disabled]), input:not([disabled]):not([type=\"hidden\"]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex=\"-1\"]), [contenteditable]:not([contenteditable=\"false\"])";
 
 /// The overlay root ([`OVERLAY_ROOT_ID`]), created under `<body>` on first use.
 /// `None` outside a browser document.
@@ -93,22 +95,15 @@ pub fn is_topmost(host: Option<&Element>) -> bool {
         .is_some_and(|last| last.is_same_node(Some(host.as_ref())))
 }
 
-/// Tab / Shift+Tab wrap between the first and last enabled control in `panel`.
+/// Tab / Shift+Tab wrap between the first and last focusable control in `panel`
+/// (enabled, not inside a `[hidden]` or `[inert]` subtree). If focus is outside
+/// `panel`, Tab moves it to the first one.
 pub fn trap_tab(event: &KeyboardEvent, panel: &HtmlElement) {
     if event.key() != "Tab" {
         return;
     }
-    let Ok(nodes) = panel.query_selector_all(FOCUSABLE) else {
-        return;
-    };
-    let len = nodes.length();
-    if len == 0 {
-        return;
-    }
-    let Some(first) = item_element(&nodes, 0) else {
-        return;
-    };
-    let Some(last) = item_element(&nodes, len - 1) else {
+    let nodes = focusables(panel);
+    let (Some(first), Some(last)) = (nodes.first(), nodes.last()) else {
         return;
     };
     let Some(active) = event
@@ -117,7 +112,10 @@ pub fn trap_tab(event: &KeyboardEvent, panel: &HtmlElement) {
     else {
         return;
     };
-    if event.shift_key() {
+    if !panel.contains(Some(active.as_ref())) {
+        event.prevent_default();
+        let _ = first.focus();
+    } else if event.shift_key() {
         if active.is_same_node(Some(first.as_ref())) {
             event.prevent_default();
             let _ = last.focus();
@@ -128,10 +126,28 @@ pub fn trap_tab(event: &KeyboardEvent, panel: &HtmlElement) {
     }
 }
 
+/// The first Tab-trap candidate in `root` (see [`trap_tab`]).
+pub fn first_focusable(root: &HtmlElement) -> Option<HtmlElement> {
+    focusables(root).into_iter().next()
+}
+
 fn item_element(nodes: &NodeList, index: u32) -> Option<HtmlElement> {
     nodes
         .item(index)
         .and_then(|node| node.dyn_into::<HtmlElement>().ok())
+}
+
+fn focusables(root: &HtmlElement) -> Vec<HtmlElement> {
+    let Ok(nodes) = root.query_selector_all(FOCUSABLE) else {
+        return Vec::new();
+    };
+    (0..nodes.length())
+        .filter_map(|index| item_element(&nodes, index))
+        .filter(|el| {
+            el.closest("[hidden], [inert]")
+                .is_ok_and(|skipped| skipped.is_none())
+        })
+        .collect()
 }
 
 /// Close action for [`use_overlay_keys`]. `Click` for a close callback that

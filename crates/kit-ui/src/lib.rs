@@ -1,12 +1,14 @@
 //! Logic-only UI hooks shared by the apps' Yew front ends. No markup
-//! components: each app keeps its own overlays and sheets and builds them on
-//! these.
+//! components, with one named exception: [`sheet::Sheet`], which renders
+//! structure, ARIA and behaviour classes only (the look comes from the app).
+//! Any further markup component needs its own owner OK.
 //!
 //! - [`overlay`]: overlay stack (one DOM host per mounted overlay, topmost
 //!   handles Escape and Tab), portals.
 //! - [`back`]: Android Back as the topmost overlay's Escape while one is open.
 //! - [`keyboard`]: on-screen keyboard inset (`--ime-bottom`) and field reveal.
 //! - [`pull_refresh`]: pull-to-refresh gesture and its pure offset math.
+//! - [`sheet`]: the shared bottom sheet / centred alert (`css/sheet.css`).
 //!
 //! Warnings go through [`set_warn`] (default: `console.warn`), so the app keeps
 //! its own log prefix.
@@ -17,6 +19,7 @@ pub mod back;
 pub mod keyboard;
 pub mod overlay;
 pub mod pull_refresh;
+pub mod sheet;
 
 /// Sink for the kit's warnings, for example a failed Android Back register.
 pub type WarnFn = fn(&str);

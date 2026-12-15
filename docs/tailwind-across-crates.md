@@ -9,7 +9,7 @@ Each app runs `scripts/kit-css.sh` (below) in its Trunk `pre_build` hook, after 
 Kit rules that make this work:
 
 - Class names in kit code are full string literals (an enum → `&'static str`). Tailwind scans text, so `format!`-built names are never generated.
-- A kit crate that ships CSS puts it in `css/*.css`. A daisyUI theme block uses the placeholder `@plugin "daisyui-theme" {` at the start of a line; the resolver rewrites it to the app's own `daisyui-theme.mjs`. The kit never ships or guesses a plugin path, and both apps keep one pinned daisyUI.
+- A kit crate that ships CSS puts it in `css/*.css` (kit-theme: `themes.css`, `appearance-picker.css`; kit-ui: `sheet.css`, unlayered so it beats daisyUI's layered `.modal`). An app that uses `kit_ui::sheet::Sheet` adds `kit-ui` to `KIT_CRATES`. A daisyUI theme block uses the placeholder `@plugin "daisyui-theme" {` at the start of a line; the resolver rewrites it to the app's own `daisyui-theme.mjs`. The kit never ships or guesses a plugin path, and both apps keep one pinned daisyUI.
 - A kit crate that ships JS puts it in `js/*.js`. The resolver copies it to `public/kit/<crate>/`, which the app already serves with `copy-dir public`, so it loads from `'self'` under `script-src 'self'`.
 
 ## App layout
