@@ -99,3 +99,6 @@ impl SheetHeight {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

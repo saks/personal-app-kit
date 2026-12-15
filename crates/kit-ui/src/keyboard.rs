@@ -20,7 +20,7 @@ use web_sys::{
     ScrollIntoViewOptions, ScrollLogicalPosition, VisualViewport, Window,
 };
 
-mod field;
+pub(crate) mod field;
 
 use field::{KeepTarget, Pointer, current_field, ime_cover_px, keep_target, should_click};
 

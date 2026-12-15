@@ -3,17 +3,23 @@
 //! behaviour classes. Colours, radii, padding, width and the header, body and
 //! footer content come from the app.
 //!
-//! Structure (fixed child order, so a later drag handle slots in above the
-//! header without changing this contract):
+//! Structure (fixed child order):
 //!
 //! ```text
 //! .modal.kit-sheet[data-testid][role][aria-*]
 //!   .modal-box.kit-sheet-panel[tabindex=-1]   (+ panel_class, height variables)
-//!     header (as passed)
+//!     .kit-sheet-handle > .kit-sheet-handle-pill  only Bottom { swipe: Swipe::Dismiss }
+//!     .kit-sheet-head > header (as passed)        only Bottom { swipe: Swipe::Dismiss }
+//!     header (as passed)                          otherwise (the v0.2.5 DOM)
 //!     .kit-sheet-body                          scrolls
 //!     .kit-sheet-foot                          only with a footer; nav/keyboard padding
-//!   .modal-backdrop[aria-hidden]
+//!   .modal-backdrop[aria-hidden]               the whole scrim: --kit-sheet-backdrop
 //! ```
+//!
+//! Swipe-down (opt-in, `Bottom { swipe: Swipe::Dismiss }` only): a downward
+//! drag on the handle, the header, or the body at its top follows the finger
+//! and dismisses with [`DismissReason::Swipe`] past 30% of the panel height or
+//! on a fling; otherwise it snaps back. See `gesture` for the thresholds.
 //!
 //! Behaviour (with `css/sheet.css`, which each app inlines through its
 //! `scripts/kit-css.sh`):
@@ -28,36 +34,58 @@
 //!   itself. While the keyboard is up, a backdrop tap or an Escape only blurs
 //!   the focused field. The app's own ✕ / Cancel asks through a
 //!   [`SheetHandle`] with [`DismissReason::CloseButton`], so it animates too.
+//! - Scrim: the backdrop paints the whole scrim from `--kit-sheet-backdrop`
+//!   (default `oklch(0% 0 0 / 0.4)`, daisyUI's look); `.kit-sheet` itself is
+//!   transparent.
 
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
+use std::cell::Cell;
 
-use web_sys::PointerEvent;
 use yew::prelude::*;
 
 use crate::overlay::{OverlayClose, portal_into, use_overlay_host, use_overlay_keys};
 
 mod background;
 mod dismiss;
+mod drag;
 mod focus;
+mod gesture;
+mod handle;
 mod height;
+mod view;
 
-pub use dismiss::{DismissReason, SheetEscape, SheetHandle, use_sheet_handle};
+pub use dismiss::{DismissReason, SheetEscape};
 pub use focus::{InitialFocus, ReturnFocus};
+pub use handle::{SheetHandle, use_sheet_handle};
 pub use height::{Percent, PercentError, SheetHeight};
 
 pub(crate) use dismiss::TAP_SLOP_PX;
-use dismiss::{BackdropDown, Dismisser, Phase, Press, backdrop_down, blur_active, is_backdrop_tap};
+use dismiss::{Dismisser, Phase};
+use view::{backdrop_handlers, view};
 
 /// Class on every sheet's outer `.modal`, for docs and app e2e selectors.
 pub const SHEET_CLASS: &str = "kit-sheet";
 
-/// Placement and what the sheet announces.
-#[derive(Clone, PartialEq, Debug, Default)]
-pub enum SheetVariant {
-    /// Bottom sheet, `role="dialog"`; a backdrop tap dismisses.
+/// Whether a `Bottom` sheet can be swiped down to close.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Swipe {
+    /// No handle, no drag. The default until phase 3's unsaved-input guard.
     #[default]
-    Bottom,
+    Off,
+    /// Swipe-down on the handle, the header or (at its top) the body closes
+    /// the sheet with [`DismissReason::Swipe`].
+    Dismiss,
+}
+
+/// Placement and what the sheet announces. The default is
+/// `Bottom { swipe: Swipe::Off }`.
+#[derive(Clone, PartialEq, Debug)]
+pub enum SheetVariant {
+    /// Bottom sheet, `role="dialog"`; a backdrop tap dismisses. `swipe` is
+    /// opt-in ([`Swipe::Dismiss`]); the default is [`Swipe::Off`].
+    Bottom {
+        /// Whether swipe-down closes the sheet.
+        swipe: Swipe,
+    },
     /// Centred confirm, `role="alertdialog"`. `described_by` is the id of the
     /// consequence text. The backdrop is inert.
     Alert {
@@ -66,11 +94,17 @@ pub enum SheetVariant {
     },
 }
 
+impl Default for SheetVariant {
+    fn default() -> Self {
+        Self::Bottom { swipe: Swipe::Off }
+    }
+}
+
 impl SheetVariant {
     /// Classes on the outer `.modal`.
     pub const fn class(&self) -> &'static str {
         match self {
-            Self::Bottom => "modal modal-open modal-bottom kit-sheet",
+            Self::Bottom { .. } => "modal modal-open modal-bottom kit-sheet",
             Self::Alert { .. } => "modal modal-open kit-sheet kit-sheet-alert",
         }
     }
@@ -78,14 +112,24 @@ impl SheetVariant {
     /// ARIA role of the outer `.modal`.
     pub const fn role(&self) -> &'static str {
         match self {
-            Self::Bottom => "dialog",
+            Self::Bottom { .. } => "dialog",
             Self::Alert { .. } => "alertdialog",
         }
     }
 
+    /// A bottom sheet with swipe-down on.
+    pub(crate) const fn swipe_dismiss(&self) -> bool {
+        matches!(
+            self,
+            Self::Bottom {
+                swipe: Swipe::Dismiss
+            }
+        )
+    }
+
     fn described_by(&self) -> Option<AttrValue> {
         match self {
-            Self::Bottom => None,
+            Self::Bottom { .. } => None,
             Self::Alert { described_by } => Some(described_by.clone()),
         }
     }
@@ -139,7 +183,7 @@ pub fn sheet(props: &SheetProps) -> Html {
     let host = use_overlay_host();
     let phase = use_memo((), |_| Cell::new(Phase::Open));
     let alive = use_memo((), |_| Cell::new(true));
-    let press = use_mut_ref(|| None::<Press>);
+    let press = use_mut_ref(|| None::<dismiss::Press>);
     let force = use_force_update();
     let dismisser = Dismisser {
         phase: phase.clone(),
@@ -185,9 +229,10 @@ pub fn sheet(props: &SheetProps) -> Html {
         });
     }
     let backdrop = match props.variant {
-        SheetVariant::Bottom => Some(backdrop_handlers(&dismisser, &press)),
+        SheetVariant::Bottom { .. } => Some(backdrop_handlers(&dismisser, &press)),
         SheetVariant::Alert { .. } => None,
     };
+    drag::use_drag(&props.variant, panel_ref.clone(), dismisser.clone());
     let content = view(props, &modal_ref, &panel_ref, phase.get(), backdrop);
     portal_into(
         host,
@@ -199,106 +244,9 @@ pub fn sheet(props: &SheetProps) -> Html {
     )
 }
 
-/// Backdrop pointer handlers for a `Bottom` sheet.
-pub(crate) struct BackdropHandlers {
-    down: Callback<PointerEvent>,
-    up: Callback<PointerEvent>,
-    cancel: Callback<PointerEvent>,
-}
-
-fn backdrop_handlers(
-    dismisser: &Dismisser,
-    press: &Rc<RefCell<Option<Press>>>,
-) -> BackdropHandlers {
-    let down = {
-        let dismisser = dismisser.clone();
-        let press = press.clone();
-        Callback::from(move |event: PointerEvent| {
-            *press.borrow_mut() = None;
-            if dismisser.phase.get() == Phase::Exiting {
-                return;
-            }
-            match backdrop_down(dismisser.keyboard()) {
-                BackdropDown::BlurField => blur_active(),
-                BackdropDown::Track => {
-                    *press.borrow_mut() = Some(Press {
-                        pointer_id: event.pointer_id(),
-                        x: f64::from(event.client_x()),
-                        y: f64::from(event.client_y()),
-                    });
-                }
-            }
-        })
-    };
-    let up = {
-        let dismisser = dismisser.clone();
-        let press = press.clone();
-        Callback::from(move |event: PointerEvent| {
-            let tracked = press.borrow_mut().take();
-            let (x, y) = (f64::from(event.client_x()), f64::from(event.client_y()));
-            if is_backdrop_tap(tracked, event.pointer_id(), x, y) {
-                dismisser.request(DismissReason::Backdrop);
-            }
-        })
-    };
-    let cancel = {
-        let press = press.clone();
-        Callback::from(move |_: PointerEvent| *press.borrow_mut() = None)
-    };
-    BackdropHandlers { down, up, cancel }
-}
-
-/// The sheet's markup. Pure, so host tests render it with yew SSR.
-pub(crate) fn view(
-    props: &SheetProps,
-    modal_ref: &NodeRef,
-    panel_ref: &NodeRef,
-    phase: Phase,
-    backdrop: Option<BackdropHandlers>,
-) -> Html {
-    let exiting = match phase {
-        Phase::Open => None,
-        Phase::Exiting => Some(AttrValue::Static("")),
-    };
-    let backdrop = match backdrop {
-        Some(BackdropHandlers { down, up, cancel }) => html! {
-            <div
-                class="modal-backdrop"
-                aria-hidden="true"
-                onpointerdown={down}
-                onpointerup={up}
-                onpointercancel={cancel}
-            ></div>
-        },
-        None => html! { <div class="modal-backdrop" aria-hidden="true"></div> },
-    };
-    html! {
-        <div
-            ref={modal_ref.clone()}
-            class={props.variant.class()}
-            role={props.variant.role()}
-            aria-modal="true"
-            aria-labelledby={props.labelled_by.clone()}
-            aria-describedby={props.variant.described_by()}
-            data-testid={props.test_id.clone()}
-            data-kit-sheet-exit={exiting}
-        >
-            <div
-                ref={panel_ref.clone()}
-                class={classes!("modal-box", "kit-sheet-panel", props.panel_class.clone())}
-                tabindex="-1"
-                style={props.height.style()}
-            >
-                { props.header.clone().unwrap_or_default() }
-                <div class="kit-sheet-body">{ for props.children.iter() }</div>
-                if let Some(footer) = props.footer.clone() {
-                    <div class="kit-sheet-foot">{ footer }</div>
-                }
-            </div>
-            { backdrop }
-        </div>
-    }
-}
-
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+#[path = "css/tests.rs"]
+mod css_tests;
