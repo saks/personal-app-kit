@@ -15,8 +15,8 @@ pub use identity::{EnvPrefix, IdentityKind, Literal, LogTag, ParseIdentityError,
 /// tag is a build error, so the value cannot fail at run time.
 ///
 /// ```
-/// const TAG: kit_core::LogTag = kit_core::log_tag!("sickness-tracker");
-/// assert_eq!(TAG.as_str(), "sickness-tracker");
+/// const TAG: kit_core::LogTag = kit_core::log_tag!("my-app");
+/// assert_eq!(TAG.as_str(), "my-app");
 /// ```
 ///
 /// ```compile_fail

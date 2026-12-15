@@ -25,7 +25,7 @@ pub struct SyncPolicy {
     /// Queued runs one flight may chain before it lets go (only reached if
     /// saves never stop). At the cap the queued trigger, and any engine
     /// follow-up that joined it, is dropped until the next event (a save,
-    /// resume, `online` or retry) starts a new flight, as in sickness_tracker.
+    /// resume, `online` or retry) starts a new flight.
     pub max_follow_ups: u32,
     /// The engine's budget for one push (see [`crate::with_budget`]).
     pub push_budget: Duration,

@@ -4,6 +4,24 @@ All kit crates share one version (see `RELEASING.md`). Newest first.
 
 This file starts with the first release. Earlier work is in the git history and the merged PRs.
 
+## Unreleased
+
+- kit-ui: app-domain names removed from the kit's DOM contract and from kit comments, docs and examples (**Breaking (app markup)**; saks/personal-app-kit#46, phase 2). No Rust API change: every renamed Rust item is private.
+
+  - kit-ui `keyboard`: `.record-field` becomes `.kit-field`, and `.record-form button` becomes `.kit-keep-keyboard button`. Behaviour is unchanged.
+  - kit-ui `overlay`: the kit-created overlay root `#form-overlay-root` becomes `#kit-overlay-root` (`OVERLAY_ROOT_ID` keeps its name).
+  - Comments, docs and examples across the kit crates no longer use app names, app identity values or app issue references. App identities in examples and tests are neutral (`MY_APP`, `my-app`, `my_app_lib`, `APP`). Historical entries below are unchanged.
+
+  Migration (app markup):
+
+  | Old (app markup) | New |
+  |---|---|
+  | class `record-field` | class `kit-field` |
+  | class `record-form` on the container whose buttons keep the keyboard | add class `kit-keep-keyboard` (the app may keep `record-form` for its own CSS) |
+  | `#form-overlay-root` (kit-created; only if the app references it) | `#kit-overlay-root` |
+
+  Until an app switches its markup, fields outside sheets lose the fallback inset, the reveal and first-tap-acts, and buttons in a container marked only `record-form` no longer keep the keyboard up. sickness_tracker#222 and octo-budget-rs#207 switch in their bump.
+
 ## v0.2.5
 
 - kit-ui `Sheet` backdrop hook, **additive** (saks/personal-app-kit#46). No Rust API or markup change.

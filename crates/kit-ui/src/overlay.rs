@@ -9,7 +9,7 @@ use web_sys::{AddEventListenerOptions, Element, HtmlElement, KeyboardEvent, Node
 use yew::prelude::*;
 
 /// `id` of the single overlay root under `<body>` that holds every overlay host.
-pub const OVERLAY_ROOT_ID: &str = "form-overlay-root";
+pub const OVERLAY_ROOT_ID: &str = "kit-overlay-root";
 /// Tab-trap candidates. Elements inside `[hidden]` or `[inert]` subtrees are skipped
 /// separately (see [`focusables`]).
 const FOCUSABLE: &str = "button:not([disabled]), input:not([disabled]):not([type=\"hidden\"]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex=\"-1\"]), [contenteditable]:not([contenteditable=\"false\"])";

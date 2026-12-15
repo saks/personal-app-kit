@@ -1,4 +1,4 @@
-//! The dock / Settings sync mark (from OB `src/ctx.rs`).
+//! The dock / Settings sync mark.
 
 use std::num::NonZeroU8;
 

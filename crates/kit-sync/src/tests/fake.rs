@@ -1,4 +1,4 @@
-//! The fake [`Host`]: a scripted engine on a paused clock (OB's `Fake`).
+//! The fake [`Host`]: a scripted engine on a paused clock.
 
 use std::collections::VecDeque;
 use std::fmt;
@@ -49,7 +49,7 @@ impl fmt::Display for FakeError {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Report {
     pub(super) local_changes: u64,
-    /// Rows the push did not take (ST's `still_queued`).
+    /// Rows the push did not take.
     pub(super) left_behind: u64,
 }
 

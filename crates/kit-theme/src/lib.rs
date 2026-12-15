@@ -1,4 +1,4 @@
-//! The shared theme set for both apps (sickness_tracker#93, from ST #45).
+//! The shared theme set for both apps.
 //!
 //! - Default features: host-safe types. [`ThemePrefs`] (family + mode, with
 //!   field-wise fallback), the [`Theme`] names, the [`MirrorKeys`] derived

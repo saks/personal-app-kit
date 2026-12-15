@@ -5,7 +5,7 @@
 //! rollback flag a cancelled or panicking transaction leaves behind. A
 //! transaction closure receives a [`Tx`] for that connection.
 //!
-//! Retrying on busy is app policy (OB's replica sync retries, ST doesn't), so
+//! Retrying on busy is app policy (some apps retry a replica sync, others don't), so
 //! the pieces are split: [`build`] compiles once, and a [`Prepared`] can run
 //! as many times as the app's retry loop wants. [`query`] and [`execute`] are
 //! the one-shot forms. Both run the statement to completion: [`query`] returns

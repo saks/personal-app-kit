@@ -147,7 +147,7 @@ const fn whole_millis(wait: Duration) -> Result<u128, ScheduleError> {
 }
 
 /// The app's native library name as `System.loadLibrary` takes it:
-/// `sickness_tracker_lib` for `libsickness_tracker_lib.so`. ASCII letters,
+/// `my_app_lib` for `libmy_app_lib.so`. ASCII letters,
 /// digits and `_`, not starting with a digit.
 ///
 /// Registration code uses [`crate::lib_name!`], which checks the literal at

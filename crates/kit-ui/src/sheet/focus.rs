@@ -12,7 +12,7 @@ use crate::overlay::{OVERLAY_HOST_ATTR, OVERLAY_ROOT_ID, first_focusable};
 ///
 /// Choose explicitly per sheet: the default raises the on-screen keyboard on
 /// touch when the first control is a text field. A sheet that must not (for
-/// example a tag picker) passes `Exactly(body)` with a `tabindex="-1"` body.
+/// example a picker) passes `Exactly(body)` with a `tabindex="-1"` body.
 #[derive(Clone, PartialEq, Default)]
 pub enum InitialFocus {
     /// The first focusable element in the panel.

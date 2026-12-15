@@ -1,5 +1,4 @@
-//! Truth table ported from OB `src/ctx/tests.rs` (`badge_table`), with OB's
-//! `WARN_AFTER = 3`.
+//! Truth table for the badge (`badge_table`), with `WARN_AFTER = 3`.
 
 use super::*;
 

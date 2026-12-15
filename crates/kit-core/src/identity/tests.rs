@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn env_prefix_accepts_both_apps() {
-    for ok in ["OCTOBUDGET", "SICKNESS_TRACKER", "TRACKER", "A1"] {
+    for ok in ["MY_APP", "APP", "TRACKER", "A1"] {
         let p: EnvPrefix = ok.parse().unwrap();
         assert_eq!(p.as_str(), ok);
     }
@@ -10,8 +10,8 @@ fn env_prefix_accepts_both_apps() {
 
 #[test]
 fn env_prefix_builds_var_names() {
-    let p: EnvPrefix = "OCTOBUDGET".parse().unwrap();
-    assert_eq!(p.var("GIT_SHA"), "OCTOBUDGET_GIT_SHA");
+    let p: EnvPrefix = "MY_APP".parse().unwrap();
+    assert_eq!(p.var("GIT_SHA"), "MY_APP_GIT_SHA");
 }
 
 #[test]
@@ -22,11 +22,11 @@ fn env_prefix_rejects_bad_input() {
         Err(ParseIdentityError::Empty(kind))
     );
     assert_eq!(
-        "octobudget".parse::<EnvPrefix>(),
+        "my_app".parse::<EnvPrefix>(),
         Err(ParseIdentityError::InvalidChar {
             kind,
             at: 0,
-            ch: 'o'
+            ch: 'm'
         })
     );
     assert_eq!(
@@ -65,7 +65,7 @@ fn env_prefix_rejects_bad_input() {
 
 #[test]
 fn log_tag_accepts_both_apps() {
-    for ok in ["octobudget", "sickness-tracker", "a.b_c"] {
+    for ok in ["my_app", "my-app", "a.b_c"] {
         assert_eq!(LogTag::try_from(ok).unwrap().to_string(), ok);
     }
 }
@@ -101,20 +101,20 @@ fn log_tag_rejects_bad_input() {
 
 #[test]
 fn storage_prefix_builds_keys() {
-    let p: StoragePrefix = "sickness-tracker".parse().unwrap();
-    assert_eq!(p.key("theme"), "sickness-tracker.theme");
-    assert_eq!(p.key("mode"), "sickness-tracker.mode");
+    let p: StoragePrefix = "my-app".parse().unwrap();
+    assert_eq!(p.key("theme"), "my-app.theme");
+    assert_eq!(p.key("mode"), "my-app.mode");
 }
 
 #[test]
 fn storage_prefix_rejects_bad_input() {
     let kind = IdentityKind::StoragePrefix;
     assert_eq!(
-        "Octobudget".parse::<StoragePrefix>(),
+        "My_app".parse::<StoragePrefix>(),
         Err(ParseIdentityError::InvalidChar {
             kind,
             at: 0,
-            ch: 'O'
+            ch: 'M'
         })
     );
     assert_eq!(
@@ -147,19 +147,8 @@ fn errors_read_well() {
 #[test]
 fn literal_matches_parse() {
     let cases = [
-        "",
-        "octobudget",
-        "sickness-tracker",
-        "a.b_c",
-        "-tag",
-        "tag-",
-        "my tag",
-        "tåg",
-        "t🦀g",
-        "SICKNESS_TRACKER",
-        "APP_",
-        "app-",
-        "Octobudget",
+        "", "my_app", "my-app", "a.b_c", "-tag", "tag-", "my tag", "tåg", "t🦀g", "MY_APP", "APP_",
+        "app-", "My_app",
     ];
     for s in cases {
         assert_eq!(

@@ -1,10 +1,10 @@
 # Tailwind across crates
 
-How an app's Tailwind v4.3.3 + daisyUI 5.7.47 build picks up class names, CSS and JS that live in a kit crate pulled in as a git dependency. Decision for [sickness_tracker#90](https://github.com/saks/sickness_tracker/issues/90).
+How an app's Tailwind v4.3.3 + daisyUI 5.7.47 build picks up class names, CSS and JS that live in a kit crate pulled in as a git dependency.
 
 ## Decision
 
-Each app runs `scripts/kit-css.sh` (below) in its Trunk `pre_build` hook, after the daisyUI fetch and before `./tailwindcss`. It asks Cargo where each kit crate lives (`cargo metadata --locked`) and writes a gitignored `css/kit.generated.css` with an absolute `@source` per crate, plus the crate's shipped CSS. The app's `input.css` imports that file. No vendoring, no copying Rust sources, no npm. The resolver does need `python3` on every build host (desktop, CI and the machine that runs the Android build); `make check` here and OB's `scripts/check-unit-tests.sh` already need it.
+Each app runs `scripts/kit-css.sh` (below) in its Trunk `pre_build` hook, after the daisyUI fetch and before `./tailwindcss`. It asks Cargo where each kit crate lives (`cargo metadata --locked`) and writes a gitignored `css/kit.generated.css` with an absolute `@source` per crate, plus the crate's shipped CSS. The app's `input.css` imports that file. No vendoring, no copying Rust sources, no npm. The resolver does need `python3` on every build host (desktop, CI and the machine that runs the Android build); `make check` here already needs it, and so does `scripts/check-unit-tests.sh`.
 
 Kit rules that make this work:
 

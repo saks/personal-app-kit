@@ -22,7 +22,7 @@ jni = { workspace = true }
 ndk-context = { workspace = true }
 tracing = { workspace = true }
 
-# Host tests compile the JNI glue (OB's `cfg(any(target_os = "android", test))`).
+# Host tests compile the JNI glue (the `cfg(any(target_os = "android", test))` pattern).
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 jni = { workspace = true }
 ndk-context = { workspace = true }

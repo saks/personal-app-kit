@@ -18,7 +18,7 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 /**
- * Guaranteed background sync, shared by both apps (sickness_tracker#96).
+ * Guaranteed background sync, shared by both apps.
  * The Rust host enqueues this after each save and on pause
  * (`tauri_plugin_kit_android::enqueue` -> [enqueue]). It runs the app's Rust
  * Sync through JNI, possibly in a cold process without the UI or a Tauri

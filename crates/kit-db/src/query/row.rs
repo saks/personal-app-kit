@@ -44,7 +44,7 @@ pub fn optional_i64(row: &turso::Row, idx: usize) -> Result<Option<i64>> {
     match row.get_value(idx)? {
         turso::Value::Null => Ok(None),
         turso::Value::Integer(value) => Ok(Some(value)),
-        // Truncates toward zero and saturates, as ST's `as i64` did.
+        // Truncates toward zero and saturates, like a Rust `as i64` cast.
         turso::Value::Real(value) => Ok(Some(value as i64)),
         turso::Value::Text(value) => value.parse().map(Some).map_err(|_| Error::NotAnInteger),
         turso::Value::Blob(_) => Err(Error::NotAnInteger),

@@ -1,4 +1,4 @@
-//! The sync database URL (from ST `src-tauri/src/settings.rs`).
+//! The sync database URL.
 
 use std::fmt;
 use std::str::FromStr;

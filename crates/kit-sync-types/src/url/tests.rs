@@ -1,4 +1,4 @@
-//! Accept/reject table ported from ST `settings.rs`
+//! Accept/reject table for sync URLs
 //! (`urls_are_turso_hosts_or_loopback`). Example and loopback hosts only.
 
 use super::*;

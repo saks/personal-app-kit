@@ -1,4 +1,4 @@
-//! The sync database token (from ST `src-tauri/src/settings.rs`).
+//! The sync database token.
 
 use std::fmt;
 use std::str::FromStr;

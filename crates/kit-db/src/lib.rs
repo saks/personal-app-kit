@@ -1,4 +1,4 @@
-//! Host-side Turso helpers shared by both apps (sickness_tracker#97).
+//! Host-side Turso helpers shared by both apps.
 //!
 //! - `query`: a shared `Conn`, compile sea-query statements to SQL + Turso
 //!   params, run them, read typed columns, and run a closure in a transaction.
