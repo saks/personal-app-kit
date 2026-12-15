@@ -1,12 +1,11 @@
-use std::cell::Cell;
-use std::rc::Rc;
-
 use yew::prelude::*;
 
 use super::{
-    AfterExit, DismissReason, Dismisser, Exit, Motion, Phase, SheetHandle, after_exit, exit_for,
+    AfterExit, BackdropDown, DismissReason, EscapeOutcome, Exit, Keyboard, Motion, Phase, Press,
+    after_exit, backdrop_down, escape_outcome, exit_for, is_backdrop_tap, keyboard_from_inset,
 };
-use crate::sheet::SheetVariant;
+use crate::sheet::SheetEscape;
+use crate::sheet::{SheetVariant, Swipe};
 
 fn alert() -> SheetVariant {
     SheetVariant::Alert {
@@ -18,12 +17,20 @@ fn alert() -> SheetVariant {
 fn close_button_animates_like_backdrop_and_escape() {
     let reason = DismissReason::CloseButton;
     assert_eq!(
-        exit_for(&SheetVariant::Bottom, reason, Motion::Full),
+        exit_for(
+            &SheetVariant::Bottom { swipe: Swipe::Off },
+            reason,
+            Motion::Full
+        ),
         Exit::AfterMs(180)
     );
     assert_eq!(exit_for(&alert(), reason, Motion::Full), Exit::AfterMs(120));
     assert_eq!(
-        exit_for(&SheetVariant::Bottom, reason, Motion::Reduced),
+        exit_for(
+            &SheetVariant::Bottom { swipe: Swipe::Off },
+            reason,
+            Motion::Reduced
+        ),
         Exit::Now
     );
     assert_eq!(exit_for(&alert(), reason, Motion::Reduced), Exit::Now);
@@ -39,40 +46,79 @@ fn a_sheet_kept_mounted_after_dismiss_reopens() {
     assert_eq!(after_exit(false), AfterExit::Unmounted);
 }
 
-fn dismisser() -> Dismisser {
-    Dismisser {
-        phase: Rc::new(Cell::new(Phase::Open)),
-        alive: Rc::new(Cell::new(true)),
-        modal: NodeRef::default(),
-        variant: SheetVariant::Bottom,
-        on_dismiss: Callback::noop(),
-        rerender: Callback::noop(),
+#[test]
+fn escape_blurs_first_while_the_keyboard_is_up() {
+    let custom = Callback::from(|()| ());
+    for escape in [SheetEscape::Dismiss, SheetEscape::Custom(custom.clone())] {
+        assert_eq!(
+            escape_outcome(Phase::Open, Keyboard::Up, &escape),
+            EscapeOutcome::BlurField
+        );
+        assert_eq!(
+            escape_outcome(Phase::Exiting, Keyboard::Down, &escape),
+            EscapeOutcome::Ignore
+        );
+        assert_eq!(
+            escape_outcome(Phase::Exiting, Keyboard::Up, &escape),
+            EscapeOutcome::Ignore
+        );
     }
+    assert_eq!(
+        escape_outcome(Phase::Open, Keyboard::Down, &SheetEscape::Dismiss),
+        EscapeOutcome::Dismiss
+    );
+    assert_eq!(
+        escape_outcome(
+            Phase::Open,
+            Keyboard::Down,
+            &SheetEscape::Custom(custom.clone())
+        ),
+        EscapeOutcome::Custom(custom)
+    );
 }
 
 #[test]
-fn unbound_handle_is_a_no_op() {
-    let handle = SheetHandle::default();
-    assert!(handle.bound().is_none());
-    handle.request_dismiss(DismissReason::CloseButton);
-    handle.request_dismiss(DismissReason::Programmatic);
-    assert!(handle.bound().is_none());
+fn backdrop_press_with_keyboard_up_only_blurs() {
+    assert_eq!(backdrop_down(Keyboard::Up), BackdropDown::BlurField);
+    assert_eq!(backdrop_down(Keyboard::Down), BackdropDown::Track);
 }
 
 #[test]
-fn handle_binds_and_unbinds_the_sheet() {
-    let handle = SheetHandle::default();
-    handle.bind(dismisser());
-    assert!(handle.bound().is_some());
-    // Clones share the binding (one handle, passed down or via context).
-    assert!(handle.clone().bound().is_some());
-    handle.unbind();
-    assert!(handle.bound().is_none());
+fn backdrop_tap_needs_same_pointer_and_under_8px() {
+    let press = Some(Press {
+        pointer_id: 3,
+        x: 100.0,
+        y: 200.0,
+    });
+    assert!(is_backdrop_tap(press, 3, 100.0, 200.0));
+    assert!(is_backdrop_tap(press, 3, 105.0, 205.0));
+    assert!(!is_backdrop_tap(press, 3, 108.0, 200.0));
+    assert!(!is_backdrop_tap(press, 3, 100.0, 192.0));
+    assert!(!is_backdrop_tap(press, 4, 100.0, 200.0));
+    // Pressed in the panel (nothing tracked), released on the backdrop.
+    assert!(!is_backdrop_tap(None, 3, 100.0, 200.0));
 }
 
 #[test]
-fn handles_compare_by_identity() {
-    let handle = SheetHandle::default();
-    assert!(handle == handle.clone());
-    assert!(handle != SheetHandle::default());
+fn exit_runs_before_dismiss_unless_reduced_or_programmatic() {
+    let bottom = SheetVariant::Bottom { swipe: Swipe::Off };
+    for reason in [DismissReason::Backdrop, DismissReason::Escape] {
+        assert_eq!(exit_for(&bottom, reason, Motion::Full), Exit::AfterMs(180));
+        assert_eq!(exit_for(&alert(), reason, Motion::Full), Exit::AfterMs(120));
+        assert_eq!(exit_for(&bottom, reason, Motion::Reduced), Exit::Now);
+        assert_eq!(exit_for(&alert(), reason, Motion::Reduced), Exit::Now);
+    }
+    assert_eq!(
+        exit_for(&bottom, DismissReason::Programmatic, Motion::Full),
+        Exit::Now
+    );
+}
+
+#[test]
+fn keyboard_is_up_only_for_a_positive_inset() {
+    assert_eq!(keyboard_from_inset("340px"), Keyboard::Up);
+    assert_eq!(keyboard_from_inset(" 0.5px "), Keyboard::Up);
+    assert_eq!(keyboard_from_inset("0px"), Keyboard::Down);
+    assert_eq!(keyboard_from_inset(""), Keyboard::Down);
+    assert_eq!(keyboard_from_inset("calc(1px)"), Keyboard::Down);
 }

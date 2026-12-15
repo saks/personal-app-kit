@@ -8,7 +8,8 @@
 //! - [`back`]: Android Back as the topmost overlay's Escape while one is open.
 //! - [`keyboard`]: on-screen keyboard inset (`--ime-bottom`) and field reveal.
 //! - [`pull_refresh`]: pull-to-refresh gesture and its pure offset math.
-//! - [`sheet`]: the shared bottom sheet / centred alert (`css/sheet.css`).
+//! - [`sheet`]: the shared bottom sheet / centred alert (`css/sheet.css`),
+//!   with opt-in swipe-down-to-close on `Bottom { swipe: Swipe::Dismiss }`.
 //!
 //! Warnings go through [`set_warn`] (default: `console.warn`), so the app keeps
 //! its own log prefix.

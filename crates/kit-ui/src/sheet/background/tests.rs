@@ -1,4 +1,4 @@
-use super::{HoldEdge, InertLedger, ReleaseEdge};
+use super::{HoldEdge, InertLedger, LockEdge, ReleaseEdge, ScrollLock};
 
 const PAGE: u32 = 1;
 const HOST_A: u32 = 2;
@@ -37,4 +37,15 @@ fn app_set_inert_is_never_counted_or_removed() {
     let mut ledger = InertLedger::new();
     assert_eq!(ledger.hold(PAGE, true), HoldEdge::AppOwned);
     assert_eq!(ledger.release(&PAGE), ReleaseEdge::NotHeld);
+}
+
+#[test]
+fn scroll_lock_locks_on_first_and_unlocks_on_last() {
+    let mut lock = ScrollLock::new();
+    assert_eq!(lock.release(), LockEdge::Hold);
+    assert_eq!(lock.acquire(), LockEdge::Lock);
+    assert_eq!(lock.acquire(), LockEdge::Hold);
+    assert_eq!(lock.release(), LockEdge::Hold);
+    assert_eq!(lock.release(), LockEdge::Unlock);
+    assert_eq!(lock.release(), LockEdge::Hold);
 }

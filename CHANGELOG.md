@@ -4,23 +4,51 @@ All kit crates share one version (see `RELEASING.md`). Newest first.
 
 This file starts with the first release. Earlier work is in the git history and the merged PRs.
 
-## Unreleased
+## v0.3.0
 
-- kit-ui: app-domain names removed from the kit's DOM contract and from kit comments, docs and examples (**Breaking (app markup)**; saks/personal-app-kit#46, phase 2). No Rust API change: every renamed Rust item is private.
+**Breaking** (saks/personal-app-kit#46, phase 2). Turns `## Unreleased` (the #49 marker renames) plus swipe-down, the alert footer fix and the scrim move into one release.
+
+- kit-ui: app-domain names removed from the kit's DOM contract and from kit comments, docs and examples (**Breaking (app markup)**; #49). No Rust API change: every renamed Rust item is private.
 
   - kit-ui `keyboard`: `.record-field` becomes `.kit-field`, and `.record-form button` becomes `.kit-keep-keyboard button`. Behaviour is unchanged.
   - kit-ui `overlay`: the kit-created overlay root `#form-overlay-root` becomes `#kit-overlay-root` (`OVERLAY_ROOT_ID` keeps its name).
   - Comments, docs and examples across the kit crates no longer use app names, app identity values or app issue references. App identities in examples and tests are neutral (`MY_APP`, `my-app`, `my_app_lib`, `APP`). Historical entries below are unchanged.
 
-  Migration (app markup):
+- kit-ui `Sheet`: opt-in swipe-down-to-close (**Breaking (API)**).
 
-  | Old (app markup) | New |
-  |---|---|
-  | class `record-field` | class `kit-field` |
-  | class `record-form` on the container whose buttons keep the keyboard | add class `kit-keep-keyboard` (the app may keep `record-form` for its own CSS) |
-  | `#form-overlay-root` (kit-created; only if the app references it) | `#kit-overlay-root` |
+  - `SheetVariant::Bottom` is now a struct variant, `Bottom { swipe: Swipe }`; the default stays a bottom sheet with `Swipe::Off`. `Swipe::{Off, Dismiss}`, default `Off`. Swipe lives on the variant, so "Alert + swipe" cannot be expressed. It is opt-in until phase 3's unsaved-input guard exists.
+  - With `Bottom { swipe: Swipe::Dismiss }` the kit renders `.kit-sheet-handle` (with `<span class="kit-sheet-handle-pill bg-base-content/30">`) as the panel's first child and wraps the app's header in `.kit-sheet-head`. There is no handle override prop. `Swipe::Off` and `Alert` render exactly the v0.2.5 DOM.
+  - A downward drag on the handle, the header, or the body at `scrollTop == 0` moves the panel (transform only, `--kit-sheet-drag`). It dismisses at 30% of the panel height or on a fling (≥ 0.5 px/ms downward with ≥ 24 px), otherwise it snaps back (200 ms). A press under 8 px stays a tap; a horizontal-first move is dropped. Presses on text-entry controls and mouse drags on the body never drag. No drag while the keyboard is up; an in-progress drag snaps back. Input is ignored while exiting. Under reduced motion the panel follows the finger, and snap back and the exit are instant.
+  - A swipe dismiss goes through the same path as `CloseButton`: `Dismisser::request(DismissReason::Swipe)`, the `kit-sheet-down` exit from the current drag offset, then `on_dismiss(DismissReason::Swipe)`.
+  - `SheetHandle` / `use_sheet_handle` moved to their own module; the public path `kit_ui::sheet::` is unchanged.
 
-  Until an app switches its markup, fields outside sheets lose the fallback inset, the reveal and first-tap-acts, and buttons in a container marked only `record-form` no longer keep the keyboard up. sickness_tracker#222 and octo-budget-rs#207 switch in their bump.
+- kit-ui `css/sheet.css`: the `.kit-sheet-foot` bottom padding is scoped to `.modal-bottom.kit-sheet .kit-sheet-foot`, so a centred `Alert` footer no longer gets the nav-bar / keyboard gap twice.
+
+- kit-ui `css/sheet.css`: the kit now owns the whole scrim. `.kit-sheet` is transparent and `.kit-sheet > .modal-backdrop` paints `var(--kit-sheet-backdrop, oklch(0% 0 0 / 0.4))` as its `background`. The `kit-sheet-scrim-in` / `kit-sheet-scrim-out` animations are gone; the backdrop's existing opacity fades have the same timings. No visual change for an app that did not set the property.
+
+  Migration (from v0.2.5):
+
+  1. Markers (app markup):
+
+     | Old (app markup) | New |
+     |---|---|
+     | class `record-field` | class `kit-field` |
+     | class `record-form` on the container whose buttons keep the keyboard | add class `kit-keep-keyboard` (the app may keep `record-form` for its own CSS) |
+     | `#form-overlay-root` (kit-created; only if the app references it) | `#kit-overlay-root` |
+
+     Until an app switches its markup, fields outside sheets lose the fallback inset, the reveal and first-tap-acts, and buttons in a container marked only `record-form` no longer keep the keyboard up.
+
+  2. API: `SheetVariant::Bottom` becomes `SheetVariant::Bottom { swipe: Swipe::Off }` (or `SheetVariant::default()`). To enable swipe: `variant={SheetVariant::Bottom { swipe: Swipe::Dismiss }}`. `on_dismiss` may now receive `DismissReason::Swipe`.
+
+  3. Scrim: the kit now owns the whole scrim; the default equals the old daisyUI 40% black look. An app that set `--kit-sheet-backdrop` to a colour over the old layering uses the two-layer value to look the same:
+
+     ```css
+     --kit-sheet-backdrop: linear-gradient(color-mix(in oklab, var(--color-neutral) 60%, transparent) 0 0), oklch(0% 0 0 / 0.4);
+     ```
+
+  4. Alert footer: the doubled gap is gone. An app that compensated for it removes the compensation.
+
+  sickness_tracker#222 and octo-budget-rs#207 switch in their v0.3.0 bump.
 
 ## v0.2.5
 

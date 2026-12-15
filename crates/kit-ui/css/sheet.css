@@ -4,9 +4,10 @@
    --ime-bottom, --safe-top, --safe-bottom (and --safe-left/right) are read from
    the sheet's own subtree, so a value set on .modal.kit-sheet wins over the
    one inherited from <html> (how app e2e fakes the keyboard).
-   --kit-sheet-backdrop (documented hook, default transparent): the app's scrim
-   colour, painted on the backdrop over daisyUI's .modal scrim. Set it on
-   :root/html or on .kit-sheet; the kit never declares it, so either works. */
+   --kit-sheet-backdrop (documented hook, default oklch(0% 0 0 / 0.4)): the
+   whole scrim, painted on the backdrop. The .modal itself is transparent. Set
+   it on :root/html or on .kit-sheet; the kit never declares it, so either
+   works. An app with its own scrim puts every layer into this one value. */
 
 /* daisyUI's own modal transitions would add a second animation. */
 .kit-sheet,
@@ -17,7 +18,7 @@
 /* Keyboard lift: the panel rests on the keyboard. No transition. */
 .kit-sheet {
   padding-bottom: var(--ime-bottom, 0px);
-  animation: kit-sheet-scrim-in 200ms ease-out;
+  background-color: transparent;
 }
 
 .kit-sheet > .kit-sheet-panel {
@@ -43,7 +44,7 @@
 }
 
 /* Nav bar inset with the keyboard closed; a 1.25rem gap above it when up. */
-.kit-sheet-foot {
+.modal-bottom.kit-sheet .kit-sheet-foot {
   padding-bottom: max(
     calc(var(--safe-bottom, 0px) - var(--ime-bottom, 0px)),
     min(1.25rem, var(--ime-bottom, 0px))
@@ -88,10 +89,10 @@
 .kit-sheet > .modal-backdrop {
   position: fixed;
   inset: 0;
-  background-color: var(--kit-sheet-backdrop, transparent);
+  background: var(--kit-sheet-backdrop, oklch(0% 0 0 / 0.4));
 }
 
-/* Motion: transform and opacity only (plus the scrim colour). */
+/* Motion: transform and opacity only. */
 .kit-sheet > .modal-backdrop {
   animation: kit-sheet-fade-in 200ms ease-out;
 }
@@ -107,7 +108,6 @@
 /* Exit, played before on_dismiss. Input is ignored meanwhile. */
 .kit-sheet[data-kit-sheet-exit] {
   pointer-events: none;
-  animation: kit-sheet-scrim-out 160ms ease-in forwards;
 }
 
 .kit-sheet[data-kit-sheet-exit] > .modal-backdrop {
@@ -131,27 +131,13 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .kit-sheet,
   .kit-sheet > .modal-backdrop,
   .modal-bottom.kit-sheet > .kit-sheet-panel,
   .kit-sheet-alert > .kit-sheet-panel,
-  .kit-sheet[data-kit-sheet-exit],
   .kit-sheet[data-kit-sheet-exit] > .modal-backdrop,
   .modal-bottom.kit-sheet[data-kit-sheet-exit] > .kit-sheet-panel,
   .kit-sheet-alert[data-kit-sheet-exit] > .kit-sheet-panel {
     animation: none;
-  }
-}
-
-@keyframes kit-sheet-scrim-in {
-  from {
-    background-color: transparent;
-  }
-}
-
-@keyframes kit-sheet-scrim-out {
-  to {
-    background-color: transparent;
   }
 }
 
@@ -183,5 +169,58 @@
   from {
     opacity: 0;
     transform: scale(0.96);
+  }
+}
+
+/* Swipe-down, only rendered for Bottom { swipe: Swipe::Dismiss }.
+   The handle is 20px tall; its hit area extends 12px below into the header. */
+.kit-sheet-handle {
+  position: relative;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 20px;
+  user-select: none;
+  touch-action: none;
+}
+
+.kit-sheet-handle::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 -12px;
+}
+
+.kit-sheet-handle-pill {
+  display: block;
+  width: 48px;
+  height: 4px;
+  border-radius: 9999px;
+}
+
+.kit-sheet-head {
+  display: block;
+  flex-shrink: 0;
+  touch-action: none;
+}
+
+/* The transform stays while exiting, so the exit keyframe (no from) starts
+   from the drag offset. */
+.kit-sheet > .kit-sheet-panel[data-kit-sheet-drag] {
+  transform: translateY(var(--kit-sheet-drag, 0px));
+}
+
+.kit-sheet:not([data-kit-sheet-exit]) > .kit-sheet-panel[data-kit-sheet-drag] {
+  animation: none;
+}
+
+.kit-sheet > .kit-sheet-panel[data-kit-sheet-snap] {
+  transition: transform 200ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kit-sheet > .kit-sheet-panel[data-kit-sheet-snap] {
+    transition: none;
   }
 }
