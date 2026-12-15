@@ -77,6 +77,10 @@ fn swipe_handle_and_head_have_the_documented_geometry() {
     );
     let head = css_rule(".kit-sheet-head");
     assert!(head.contains("touch-action: none;"), "{head}");
+    // No text selection, so a mouse press that left the header cannot turn
+    // the next drag on selected text into a native drag.
+    assert!(head.contains("-webkit-user-select: none;"), "{head}");
+    assert!(head.contains("user-select: none;"), "{head}");
 }
 
 #[test]

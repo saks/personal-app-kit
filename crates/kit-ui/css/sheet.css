@@ -199,6 +199,8 @@
   display: block;
   flex-shrink: 0;
   touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 /* The transform stays while exiting, so the exit keyframe (no from) starts
