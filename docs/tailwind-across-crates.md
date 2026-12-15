@@ -9,7 +9,7 @@ Each app runs `scripts/kit-css.sh` (below) in its Trunk `pre_build` hook, after 
 Kit rules that make this work:
 
 - Class names in kit code are full string literals (an enum → `&'static str`). Tailwind scans text, so `format!`-built names are never generated.
-- A kit crate that ships CSS puts it in `css/*.css` (kit-theme: `themes.css`, `appearance-picker.css`; kit-ui: `sheet.css`, unlayered so it beats daisyUI's layered `.modal`). An app that uses `kit_ui::sheet::Sheet` adds `kit-ui` to `KIT_CRATES`. A daisyUI theme block uses the placeholder `@plugin "daisyui-theme" {` at the start of a line; the resolver rewrites it to the app's own `daisyui-theme.mjs`. The kit never ships or guesses a plugin path, and both apps keep one pinned daisyUI.
+- A kit crate that ships CSS puts it in `css/*.css` (kit-theme: `themes.css`, `appearance-picker.css`; kit-ui: `sheet.css`, unlayered so it beats daisyUI's layered `.modal`). An app that uses `kit_ui::sheet::Sheet` adds `kit-ui` to the crate list (the `set --` line in `kit-css.sh`). A daisyUI theme block uses the placeholder `@plugin "daisyui-theme" {` at the start of a line; the resolver rewrites it to the app's own `daisyui-theme.mjs`. The kit never ships or guesses a plugin path, and both apps keep one pinned daisyUI.
 - A kit crate that ships JS puts it in `js/*.js`. The resolver copies it to `public/kit/<crate>/`, which the app already serves with `copy-dir public`, so it loads from `'self'` under `script-src 'self'`.
 
 ## App layout
@@ -62,14 +62,14 @@ command_arguments = [
 
 ## Resolver: `scripts/kit-css.sh`
 
-Copy into the app and set `KIT_CRATES` to the kit crates whose classes, CSS or JS the UI uses.
+Copy into the app and list the kit crates whose classes, CSS or JS the UI uses on the `set --` line (POSIX positional parameters, so each crate stays one quoted word: no SC2086, no `shellcheck disable`).
 
 ```sh
 #!/bin/sh
 # Resolve kit crates through Cargo and hand their classes, CSS and JS to the
 # Tailwind build. Run from Trunk's pre_build hook, before ./tailwindcss.
 #
-# For each crate in KIT_CRATES it:
+# For each kit crate on the `set --` line below it:
 #   - finds the crate's manifest_path with `cargo metadata --locked`;
 #   - adds `@source "<crate>/src/**/*.rs"` to css/kit.generated.css;
 #   - inlines <crate>/css/*.css, rewriting `@plugin "daisyui-theme"` to the
@@ -79,7 +79,8 @@ Copy into the app and set `KIT_CRATES` to the kit crates whose classes, CSS or J
 # crate is missing from the dependency graph or resolves more than once.
 set -eu
 
-KIT_CRATES="kit-theme"
+# The kit crates to resolve, one word each (for example: set -- kit-theme kit-ui).
+set -- kit-theme
 
 root="$(CDPATH="" cd -- "$(dirname -- "$0")/.." && pwd)"
 cd "$root"
@@ -88,7 +89,7 @@ metadata="$(mktemp)"
 trap 'rm -f "$metadata"' EXIT
 cargo metadata --format-version 1 --locked >"$metadata"
 
-python3 - "$metadata" "$root" $KIT_CRATES <<'PY'
+python3 - "$metadata" "$root" "$@" <<'PY'
 import json, pathlib, re, sys
 
 metadata, root, crates = sys.argv[1], pathlib.Path(sys.argv[2]), sys.argv[3:]

@@ -3,7 +3,10 @@
    !important. Colours, radii, padding and width come from the app's classes.
    --ime-bottom, --safe-top, --safe-bottom (and --safe-left/right) are read from
    the sheet's own subtree, so a value set on .modal.kit-sheet wins over the
-   one inherited from <html> (how app e2e fakes the keyboard). */
+   one inherited from <html> (how app e2e fakes the keyboard).
+   --kit-sheet-backdrop (documented hook, default transparent): the app's scrim
+   colour, painted on the backdrop over daisyUI's .modal scrim. Set it on
+   :root/html or on .kit-sheet; the kit never declares it, so either works. */
 
 /* daisyUI's own modal transitions would add a second animation. */
 .kit-sheet,
@@ -77,6 +80,15 @@
       100dvh - var(--safe-top, 0px) - var(--safe-bottom, 0px) - var(--ime-bottom, 0px) - 2rem
     )
   );
+}
+
+/* Backdrop: covers the whole viewport (including the sheet's keyboard and
+   Alert padding) and carries the app's scrim colour. Its opacity fade takes
+   that colour from transparent and back. */
+.kit-sheet > .modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background-color: var(--kit-sheet-backdrop, transparent);
 }
 
 /* Motion: transform and opacity only (plus the scrim colour). */
