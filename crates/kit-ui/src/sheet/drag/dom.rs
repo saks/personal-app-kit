@@ -19,11 +19,13 @@ pub(super) fn clear_snap(panel: &HtmlElement) {
     let _ = panel.remove_attribute(SNAP_ATTR);
 }
 
-/// Animates back to open, then drops the drag offset. Instant under reduced
-/// motion (CSS).
+/// Eases the drag offset back to 0 (open). Instant under reduced motion
+/// (CSS), where the offset just becomes 0.
 pub(super) fn snap_back(panel: &HtmlElement) {
-    let _ = panel.remove_attribute(DRAG_ATTR);
-    let _ = panel.style().remove_property(DRAG_VAR);
+    // Keep `data-kit-sheet-drag`: removing it would bring `kit-sheet-up`
+    // back and replay the opening animation. The drag offset eases to 0
+    // instead. The attribute is cleared when the sheet reopens.
+    let _ = panel.style().set_property(DRAG_VAR, "0px");
     if reduced_motion() {
         return;
     }

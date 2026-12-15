@@ -90,6 +90,12 @@ pub(super) fn pointer_listeners(drag: &Rc<Drag>, surface: &Element, origin: Orig
             if drag.device.get() != Some(Device::Pointer(event.pointer_id())) {
                 return;
             }
+            // A mouse released off the surface sends no `pointerup` here.
+            // Its next hover move has no button pressed: end the gesture.
+            if event.buttons() == 0 {
+                drag.end(Device::Pointer(event.pointer_id()), Input::Cancel);
+                return;
+            }
             let was_dragging = drag.state.borrow().owns_pointer();
             let state = drag.feed(Input::Move {
                 x: Px(f64::from(event.client_x())),

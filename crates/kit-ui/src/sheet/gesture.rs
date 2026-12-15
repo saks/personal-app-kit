@@ -2,32 +2,10 @@
 //! threshold is unit-tested. `sheet/drag.rs` turns DOM events into [`Input`]s
 //! and applies the [`Effect`]s.
 
-use std::collections::VecDeque;
+mod release;
 
-/// A CSS pixel distance or position.
-#[derive(Clone, Copy, PartialEq, PartialOrd, Debug, Default)]
-pub(crate) struct Px(pub f64);
-
-/// A timestamp or duration in milliseconds.
-#[derive(Clone, Copy, PartialEq, PartialOrd, Debug, Default)]
-pub(crate) struct Ms(pub f64);
-
-/// Movement before a press counts as a drag.
-pub(crate) const DRAG_START: Px = Px(8.0);
-/// Upward drag past open follows at this share of the finger distance...
-pub(crate) const UP_RESISTANCE: f64 = 0.2;
-/// ...and never further than this.
-pub(crate) const MAX_UP: Px = Px(24.0);
-/// Release dismisses at this share of the panel height.
-pub(crate) const DISMISS_SHARE: f64 = 0.3;
-/// ...or at this downward speed...
-pub(crate) const FLING_VELOCITY: f64 = 0.5;
-/// ...once the sheet moved at least this far.
-pub(crate) const FLING_MIN: Px = Px(24.0);
-/// Velocity is measured over this window before release.
-pub(crate) const VELOCITY_WINDOW: Ms = Ms(100.0);
-/// Samples kept for the velocity window.
-const SAMPLE_CAP: usize = 8;
+use release::{DRAG_START, Samples, follow_offset, release_target};
+pub(crate) use release::{Ms, Px};
 
 /// Where a press started.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -70,33 +48,6 @@ pub(crate) enum Input {
         t: Ms,
     },
     Cancel,
-}
-
-/// Recent `(time, y)` samples, oldest first. Never allocates after creation.
-#[derive(Clone, PartialEq, Debug, Default)]
-pub(crate) struct Samples(VecDeque<(Ms, Px)>);
-
-impl Samples {
-    fn push(&mut self, t: Ms, y: Px) {
-        if self.0.len() == SAMPLE_CAP {
-            self.0.pop_front();
-        }
-        self.0.push_back((t, y));
-    }
-
-    /// Downward speed in px/ms over the samples within [`VELOCITY_WINDOW`]
-    /// before `now`. 0 without two samples apart in time.
-    fn velocity(&self, now: Ms) -> f64 {
-        let recent: Vec<&(Ms, Px)> = self
-            .0
-            .iter()
-            .filter(|(t, _)| now.0 - t.0 <= VELOCITY_WINDOW.0)
-            .collect();
-        match (recent.first(), recent.last()) {
-            (Some((t0, y0)), Some((t1, y1))) if t1.0 > t0.0 => (y1.0 - y0.0) / (t1.0 - t0.0),
-            _ => 0.0,
-        }
-    }
 }
 
 #[derive(Clone, PartialEq, Debug, Default)]
@@ -145,30 +96,12 @@ pub(crate) enum Effect {
     Release,
 }
 
-/// Where the sheet settles when released at `offset` with `velocity`.
-pub(crate) fn release_target(offset: Px, velocity: f64, panel_height: Px) -> Target {
-    let far = panel_height.0 > 0.0 && offset.0 >= DISMISS_SHARE * panel_height.0;
-    let flung = velocity >= FLING_VELOCITY && offset >= FLING_MIN;
-    if far || flung {
-        Target::Dismiss
-    } else {
-        Target::SnapBack
-    }
-}
-
-/// Panel offset for a finger `dy` px below the drag start: 1:1 downward,
-/// resisted upward.
-fn follow_offset(dy: f64) -> Px {
-    if dy >= 0.0 {
-        Px(dy)
-    } else {
-        Px((dy * UP_RESISTANCE).max(-MAX_UP.0))
-    }
-}
-
-fn start_drag(y: Px, dy: f64, panel_height: Px, t: Ms) -> (DragState, Effect) {
+/// Starts following. `y` is where the drag starts (offset 0 there); `finger`
+/// is where the finger is now, the first velocity sample.
+fn start_drag(y: Px, finger: Px, panel_height: Px, t: Ms) -> (DragState, Effect) {
     let mut samples = Samples::default();
-    samples.push(t, y);
+    samples.push(t, finger);
+    let dy = finger.0 - y.0;
     let offset = follow_offset(dy);
     (
         DragState::Dragging {
@@ -218,6 +151,11 @@ fn step_active(state: DragState, input: Input, gate: Gate) -> (DragState, Effect
             (DragState::Idle, Effect::None)
         }
         (state @ (DragState::Idle | DragState::Spent), _) => (state, Effect::None),
+        (DragState::Pending { .. } | DragState::BodyScroll { .. }, _)
+            if gate == Gate::KeyboardUp =>
+        {
+            (DragState::Idle, Effect::Release)
+        }
         (DragState::Pending { .. }, Input::Cancel | Input::Up { .. }) => {
             (DragState::Idle, Effect::Release)
         }
@@ -256,7 +194,7 @@ fn step_active(state: DragState, input: Input, gate: Gate) -> (DragState, Effect
                 Effect::Release,
             ),
             // ...moving down hands off to the sheet from offset 0.
-            BodyScroll::AtTop => start_drag(y, 0.0, panel_height, t),
+            BodyScroll::AtTop => start_drag(y, y, panel_height, t),
         },
         (DragState::Dragging { .. }, _) if gate == Gate::KeyboardUp => settle(Target::SnapBack),
         (DragState::Dragging { .. }, Input::Cancel) => settle(Target::SnapBack),
@@ -323,7 +261,7 @@ fn pending_move(
             },
             Effect::Release,
         ),
-        Origin::Handle | Origin::Header | Origin::Body => start_drag(start.1, dy, panel_height, t),
+        Origin::Handle | Origin::Header | Origin::Body => start_drag(start.1, y, panel_height, t),
     }
 }
 

@@ -108,3 +108,26 @@ fn drag_moves_the_panel_by_transform_only_and_snap_back_transitions() {
         "snap is not instant under reduced motion"
     );
 }
+
+/// Snap-back keeps `data-kit-sheet-drag` (only the offset goes to 0), so the
+/// `animation: none` rule keeps holding and `kit-sheet-up` cannot restart.
+#[test]
+fn snap_back_keeps_the_opening_animation_off() {
+    let none_rules: Vec<&str> = SHEET_CSS
+        .split('}')
+        .filter(|rule| rule.contains("animation: none;"))
+        .collect();
+    assert!(
+        none_rules.iter().any(|rule| rule.contains(
+            ".kit-sheet:not([data-kit-sheet-exit]) > .kit-sheet-panel[data-kit-sheet-drag]"
+        )),
+        "{none_rules:?}"
+    );
+    // Nothing turns the animation back on for a snapped panel.
+    let snap = css_rule(".kit-sheet > .kit-sheet-panel[data-kit-sheet-snap]");
+    assert!(!snap.contains("animation"), "{snap}");
+    assert!(
+        !SHEET_CSS.contains("[data-kit-sheet-snap] { animation"),
+        "snap must not touch animation"
+    );
+}

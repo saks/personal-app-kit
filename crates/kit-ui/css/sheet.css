@@ -118,10 +118,6 @@
   animation: kit-sheet-down 180ms cubic-bezier(0.4, 0, 1, 1) forwards;
 }
 
-.kit-sheet-alert[data-kit-sheet-exit] {
-  animation-duration: 120ms;
-}
-
 .kit-sheet-alert[data-kit-sheet-exit] > .modal-backdrop {
   animation-duration: 120ms;
 }
