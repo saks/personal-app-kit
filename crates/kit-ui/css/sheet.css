@@ -1,0 +1,175 @@
+/* kit-ui Sheet (kit_ui::sheet::Sheet): behaviour only, no look.
+   Unlayered on purpose: it beats daisyUI's layered .modal rules without
+   !important. Colours, radii, padding and width come from the app's classes.
+   --ime-bottom, --safe-top, --safe-bottom (and --safe-left/right) are read from
+   the sheet's own subtree, so a value set on .modal.kit-sheet wins over the
+   one inherited from <html> (how app e2e fakes the keyboard). */
+
+/* daisyUI's own modal transitions would add a second animation. */
+.kit-sheet,
+.kit-sheet > .kit-sheet-panel {
+  transition: none;
+}
+
+/* Keyboard lift: the panel rests on the keyboard. No transition. */
+.kit-sheet {
+  padding-bottom: var(--ime-bottom, 0px);
+  animation: kit-sheet-scrim-in 200ms ease-out;
+}
+
+.kit-sheet > .kit-sheet-panel {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  height: var(--kit-sheet-h, auto);
+  max-height: min(
+    var(--kit-sheet-max, 85dvh),
+    calc(100dvh - var(--ime-bottom, 0px) - var(--safe-top, 0px) - 1rem)
+  );
+}
+
+.kit-sheet > .kit-sheet-panel > :not(.kit-sheet-body) {
+  flex-shrink: 0;
+}
+
+.kit-sheet-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Nav bar inset with the keyboard closed; a 1.25rem gap above it when up. */
+.kit-sheet-foot {
+  padding-bottom: max(
+    calc(var(--safe-bottom, 0px) - var(--ime-bottom, 0px)),
+    min(1.25rem, var(--ime-bottom, 0px))
+  );
+}
+
+/* No footer: a spacer after the body adds the same inset to the app's own
+   panel padding instead of replacing it. */
+.modal-bottom.kit-sheet > .kit-sheet-panel:not(:has(> .kit-sheet-foot))::after {
+  content: "";
+  display: block;
+  flex-shrink: 0;
+  height: max(
+    calc(var(--safe-bottom, 0px) - var(--ime-bottom, 0px)),
+    min(1.25rem, var(--ime-bottom, 0px))
+  );
+}
+
+.kit-sheet :is(input, textarea, [contenteditable]) {
+  scroll-margin-block: 0.75rem;
+}
+
+/* Alert: centred in the space above the keyboard, 16px + safe areas around. */
+.kit-sheet-alert {
+  padding: calc(var(--safe-top, 0px) + 1rem) calc(var(--safe-right, 0px) + 1rem)
+    calc(var(--safe-bottom, 0px) + var(--ime-bottom, 0px) + 1rem)
+    calc(var(--safe-left, 0px) + 1rem);
+}
+
+.kit-sheet-alert > .kit-sheet-panel {
+  max-height: min(
+    var(--kit-sheet-max, 85dvh),
+    calc(
+      100dvh - var(--safe-top, 0px) - var(--safe-bottom, 0px) - var(--ime-bottom, 0px) - 2rem
+    )
+  );
+}
+
+/* Motion: transform and opacity only (plus the scrim colour). */
+.kit-sheet > .modal-backdrop {
+  animation: kit-sheet-fade-in 200ms ease-out;
+}
+
+.modal-bottom.kit-sheet > .kit-sheet-panel {
+  animation: kit-sheet-up 240ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.kit-sheet-alert > .kit-sheet-panel {
+  animation: kit-sheet-pop 160ms ease-out;
+}
+
+/* Exit, played before on_dismiss. Input is ignored meanwhile. */
+.kit-sheet[data-kit-sheet-exit] {
+  pointer-events: none;
+  animation: kit-sheet-scrim-out 160ms ease-in forwards;
+}
+
+.kit-sheet[data-kit-sheet-exit] > .modal-backdrop {
+  animation: kit-sheet-fade-out 160ms ease-in forwards;
+}
+
+.modal-bottom.kit-sheet[data-kit-sheet-exit] > .kit-sheet-panel {
+  animation: kit-sheet-down 180ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+.kit-sheet-alert[data-kit-sheet-exit] {
+  animation-duration: 120ms;
+}
+
+.kit-sheet-alert[data-kit-sheet-exit] > .modal-backdrop {
+  animation-duration: 120ms;
+}
+
+.kit-sheet-alert[data-kit-sheet-exit] > .kit-sheet-panel {
+  animation: kit-sheet-fade-out 120ms linear forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kit-sheet,
+  .kit-sheet > .modal-backdrop,
+  .modal-bottom.kit-sheet > .kit-sheet-panel,
+  .kit-sheet-alert > .kit-sheet-panel,
+  .kit-sheet[data-kit-sheet-exit],
+  .kit-sheet[data-kit-sheet-exit] > .modal-backdrop,
+  .modal-bottom.kit-sheet[data-kit-sheet-exit] > .kit-sheet-panel,
+  .kit-sheet-alert[data-kit-sheet-exit] > .kit-sheet-panel {
+    animation: none;
+  }
+}
+
+@keyframes kit-sheet-scrim-in {
+  from {
+    background-color: transparent;
+  }
+}
+
+@keyframes kit-sheet-scrim-out {
+  to {
+    background-color: transparent;
+  }
+}
+
+@keyframes kit-sheet-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes kit-sheet-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes kit-sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes kit-sheet-down {
+  to {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes kit-sheet-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}

@@ -1,9 +1,13 @@
-//! On-screen keyboard (IME) handling for record forms.
+//! On-screen keyboard (IME) handling for record forms and sheets.
 //!
 //! [`bind`] keeps the CSS variable `--ime-bottom` on `<html>` equal to the
-//! height the keyboard covers and scrolls the focused field into view. While a
-//! `.record-field` is focused, a tap on a `.record-form button` keeps that
-//! focus (so the keyboard stays up) and still clicks the button. Those class
+//! height the keyboard covers and scrolls the focused field into view. A
+//! `.record-field`, or a text-entry control inside a `.kit-sheet`
+//! ([`crate::sheet::Sheet`]), gets the fallback inset when the keyboard is
+//! unmeasured and is revealed on focus and re-measure. While one is focused, a
+//! tap on a `.record-form button`, or on a button, `[role="button"]`, link,
+//! checkbox or radio (or a label for one) inside a `.kit-sheet`, keeps that
+//! focus (so the keyboard stays up) and still clicks the control. Those class
 //! names and the variable are the contract with the app's markup and CSS.
 
 use std::cell::{Cell, RefCell};
@@ -16,8 +20,10 @@ use web_sys::{
     ScrollIntoViewOptions, ScrollLogicalPosition, VisualViewport, Window,
 };
 
-const MIN_IME_PX: f64 = 80.0;
-const FALLBACK_IME_RATIO: f64 = 0.45;
+mod field;
+
+use field::{KeepTarget, Pointer, current_field, ime_cover_px, keep_target, should_click};
+
 const SUPPRESS_CLICK_MS: i32 = 500;
 
 /// Listeners from [`bind`] on `window`, `document` and `visualViewport`.
@@ -38,6 +44,9 @@ pub struct ImeGuard {
 struct PendingTouchClick {
     pointer_id: i32,
     button: HtmlElement,
+    kind: KeepTarget,
+    x: f64,
+    y: f64,
 }
 
 /// Starts IME tracking until the returned guard is dropped. `None` outside a
@@ -176,7 +185,7 @@ fn retain_on_pointer_down(event: &PointerEvent, pending: &Rc<RefCell<Option<Pend
     if !should_retain_field_focus(event) {
         return;
     }
-    let Some(button) = overlay_button(event.as_ref()) else {
+    let Some((button, kind)) = keep_target(event.as_ref()) else {
         return;
     };
     event.prevent_default();
@@ -186,6 +195,9 @@ fn retain_on_pointer_down(event: &PointerEvent, pending: &Rc<RefCell<Option<Pend
     *pending.borrow_mut() = Some(PendingTouchClick {
         pointer_id: event.pointer_id(),
         button,
+        kind,
+        x: f64::from(event.client_x()),
+        y: f64::from(event.client_y()),
     });
 }
 
@@ -200,10 +212,15 @@ fn fire_touch_click(
     if pending_click.pointer_id != event.pointer_id() {
         return;
     }
-    let Some(up_button) = overlay_button(event.as_ref()) else {
+    let Some((up_button, _)) = keep_target(event.as_ref()) else {
         return;
     };
     if !pending_click.button.is_same_node(Some(up_button.as_ref())) {
+        return;
+    }
+    let moved = (f64::from(event.client_x()) - pending_click.x)
+        .hypot(f64::from(event.client_y()) - pending_click.y);
+    if !should_click(pending_click.kind, moved) {
         return;
     }
     suppress_trusted_click.set(true);
@@ -231,21 +248,7 @@ fn clear_pending(pending: &Rc<RefCell<Option<PendingTouchClick>>>, pointer_id: i
 }
 
 fn should_retain_field_focus(event: &PointerEvent) -> bool {
-    event.button() == 0 && has_on_screen_keyboard() && record_field_focused()
-}
-
-fn overlay_button(event: &Event) -> Option<HtmlElement> {
-    let target = event.target()?;
-    let el = target.dyn_ref::<web_sys::Element>().cloned().or_else(|| {
-        target
-            .dyn_ref::<web_sys::Node>()
-            .and_then(|node| node.parent_element())
-    })?;
-    let button = el.closest(".record-form button").ok()??;
-    if button.has_attribute("disabled") {
-        return None;
-    }
-    button.dyn_into().ok()
+    event.button() == 0 && pointer() == Pointer::Coarse && current_field().needs_room()
 }
 
 fn schedule_remeasure() {
@@ -276,12 +279,7 @@ fn apply_ime_inset() {
         .map(|viewport| (layout_h - viewport.height() - viewport.offset_top()).max(0.0))
         .unwrap_or(0.0)
         .max(native_ime_px());
-    let covered = ime_cover_px(
-        has_on_screen_keyboard(),
-        record_field_focused(),
-        measured,
-        layout_h,
-    );
+    let covered = ime_cover_px(pointer(), current_field(), measured, layout_h);
     let Some(root) = window.document().and_then(|doc| doc.document_element()) else {
         return;
     };
@@ -291,20 +289,15 @@ fn apply_ime_inset() {
         .set_property("--ime-bottom", &format!("{covered:.0}px"));
 }
 
-fn ime_cover_px(coarse: bool, field_focused: bool, measured: f64, layout_h: f64) -> f64 {
-    if !coarse {
-        0.0
-    } else if field_focused && measured < MIN_IME_PX {
-        (layout_h * FALLBACK_IME_RATIO).max(240.0)
-    } else {
-        measured.max(0.0)
-    }
-}
-
-fn has_on_screen_keyboard() -> bool {
-    web_sys::window()
+fn pointer() -> Pointer {
+    let coarse = web_sys::window()
         .and_then(|window| window.match_media("(pointer: coarse)").ok().flatten())
-        .is_some_and(|query| query.matches())
+        .is_some_and(|query| query.matches());
+    if coarse {
+        Pointer::Coarse
+    } else {
+        Pointer::Fine
+    }
 }
 
 fn native_ime_px() -> f64 {
@@ -329,18 +322,6 @@ fn native_ime_px() -> f64 {
         .unwrap_or(0.0)
 }
 
-fn record_field_focused() -> bool {
-    web_sys::window()
-        .and_then(|window| window.document())
-        .and_then(|doc| doc.active_element())
-        .and_then(|el| el.dyn_into::<HtmlElement>().ok())
-        .is_some_and(|el| {
-            el.class_name()
-                .split_whitespace()
-                .any(|class| class == "record-field")
-        })
-}
-
 fn scroll_now(el: &HtmlElement) {
     let target = el
         .closest("label")
@@ -355,20 +336,17 @@ fn scroll_now(el: &HtmlElement) {
 }
 
 fn reveal_active() {
+    if !current_field().needs_room() {
+        return;
+    }
     let Some(el) = web_sys::window()
         .and_then(|window| window.document())
         .and_then(|doc| doc.active_element())
+        .and_then(|el| el.dyn_into::<HtmlElement>().ok())
     else {
         return;
     };
-    if !el.dyn_ref::<HtmlElement>().is_some_and(|el| {
-        el.class_name()
-            .split_whitespace()
-            .any(|class| class == "record-field")
-    }) {
-        return;
-    }
-    scroll_now(&el.unchecked_into());
+    scroll_now(&el);
 }
 
 #[cfg(test)]

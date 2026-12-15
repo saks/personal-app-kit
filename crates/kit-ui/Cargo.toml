@@ -1,6 +1,6 @@
 [package]
 name = "kit-ui"
-description = "Logic-only UI hooks: overlay stack with Android Back, IME keyboard inset, pull-to-refresh. No markup components."
+description = "Logic-only UI hooks: overlay stack with Android Back, IME keyboard inset, pull-to-refresh. No markup components except one named exception, the behaviour-only Sheet."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -18,8 +18,10 @@ web-sys = { workspace = true, features = [
     "AddEventListenerOptions",
     "CssStyleDeclaration",
     "Event",
+    "FocusOptions",
     "History",
     "HtmlElement",
+    "HtmlLabelElement",
     "KeyboardEvent",
     "KeyboardEventInit",
     "MouseEvent",
@@ -33,6 +35,11 @@ web-sys = { workspace = true, features = [
     "VisualViewport",
     "console",
 ] }
+
+[dev-dependencies]
+# Renders Sheet markup to a string in host tests.
+yew = { workspace = true, features = ["ssr"] }
+futures = { workspace = true }
 
 [lints]
 workspace = true
