@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn env_prefix_accepts_both_apps() {
-    for ok in ["MY_APP", "APP", "TRACKER", "A1"] {
+    for ok in ["MY_APP", "APP", "OTHER_APP", "A1"] {
         let p: EnvPrefix = ok.parse().unwrap();
         assert_eq!(p.as_str(), ok);
     }

@@ -35,10 +35,10 @@ fn unknown_sha_is_reported_as_unknown() {
         built_at: "2026-11-09 23:56 UTC".into(),
         rerun_if_changed: Vec::new(),
     };
-    let tracker: EnvPrefix = "TRACKER".parse().unwrap();
+    let other_app: EnvPrefix = "OTHER_APP".parse().unwrap();
     assert!(
-        info.directives(&tracker)
-            .contains(&"cargo:rustc-env=TRACKER_GIT_SHA=unknown".to_owned())
+        info.directives(&other_app)
+            .contains(&"cargo:rustc-env=OTHER_APP_GIT_SHA=unknown".to_owned())
     );
 }
 
