@@ -1,6 +1,6 @@
 /**
  * Launcher-side entry: the WDIO config factory and Node helpers. The in-webview helpers
- * (`@saks/kit-e2e/dom`, `/viewport`, `/clock`) are separate entries because they import
+ * (`@saks/kit-e2e/dom`, `/viewport`, `/clock`, `/sheet`) are separate entries because they import
  * `@wdio/globals`, which only has a browser inside a WDIO worker.
  */
 export { binaryCandidates, findBinary } from "./binary.ts";

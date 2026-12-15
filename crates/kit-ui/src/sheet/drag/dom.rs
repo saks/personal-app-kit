@@ -9,7 +9,7 @@ use super::PressTarget;
 use crate::keyboard::field::{EntryKind, entry_kind};
 
 /// Snap-back transition fallback when `transitionend` never fires.
-const SNAP_FALLBACK_MS: i32 = 250;
+pub(super) const SNAP_FALLBACK_MS: i32 = 250;
 pub(super) const DRAG_VAR: &str = "--kit-sheet-drag";
 pub(super) const DRAG_ATTR: &str = "data-kit-sheet-drag";
 pub(super) const SNAP_ATTR: &str = "data-kit-sheet-snap";

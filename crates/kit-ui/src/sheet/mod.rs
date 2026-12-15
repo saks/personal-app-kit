@@ -34,6 +34,12 @@
 //!   itself. While the keyboard is up, a backdrop tap or an Escape only blurs
 //!   the focused field. The app's own ✕ / Cancel asks through a
 //!   [`SheetHandle`] with [`DismissReason::CloseButton`], so it animates too.
+//! - Unsaved input: with [`Edits::Unsaved`], a backdrop tap, Escape / Android
+//!   Back, a swipe, or the app's close control does not close the sheet.
+//!   Instead the app gets a [`PendingDismiss`] and shows its own question
+//!   (for example an `Alert` sheet beside this one). `discard()` runs the
+//!   stopped dismissal, `keep()` leaves the sheet as it was. `Programmatic`
+//!   (Save, confirm) never asks. See `guard`.
 //! - Scrim: the backdrop paints the whole scrim from `--kit-sheet-backdrop`
 //!   (default `oklch(0% 0 0 / 0.4)`, daisyUI's look); `.kit-sheet` itself is
 //!   transparent.
@@ -49,6 +55,7 @@ mod dismiss;
 mod drag;
 mod focus;
 mod gesture;
+mod guard;
 mod handle;
 mod height;
 mod view;
@@ -65,115 +72,10 @@ use view::{backdrop_handlers, view};
 /// Class on every sheet's outer `.modal`, for docs and app e2e selectors.
 pub const SHEET_CLASS: &str = "kit-sheet";
 
-/// Whether a `Bottom` sheet can be swiped down to close.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub enum Swipe {
-    /// No handle, no drag. The default until phase 3's unsaved-input guard.
-    #[default]
-    Off,
-    /// Swipe-down on the handle, the header or (at its top) the body closes
-    /// the sheet with [`DismissReason::Swipe`].
-    Dismiss,
-}
+mod props;
 
-/// Placement and what the sheet announces. The default is
-/// `Bottom { swipe: Swipe::Off }`.
-#[derive(Clone, PartialEq, Debug)]
-pub enum SheetVariant {
-    /// Bottom sheet, `role="dialog"`; a backdrop tap dismisses. `swipe` is
-    /// opt-in ([`Swipe::Dismiss`]); the default is [`Swipe::Off`].
-    Bottom {
-        /// Whether swipe-down closes the sheet.
-        swipe: Swipe,
-    },
-    /// Centred confirm, `role="alertdialog"`. `described_by` is the id of the
-    /// consequence text. The backdrop is inert.
-    Alert {
-        /// Id set on `aria-describedby`.
-        described_by: AttrValue,
-    },
-}
-
-impl Default for SheetVariant {
-    fn default() -> Self {
-        Self::Bottom { swipe: Swipe::Off }
-    }
-}
-
-impl SheetVariant {
-    /// Classes on the outer `.modal`.
-    pub const fn class(&self) -> &'static str {
-        match self {
-            Self::Bottom { .. } => "modal modal-open modal-bottom kit-sheet",
-            Self::Alert { .. } => "modal modal-open kit-sheet kit-sheet-alert",
-        }
-    }
-
-    /// ARIA role of the outer `.modal`.
-    pub const fn role(&self) -> &'static str {
-        match self {
-            Self::Bottom { .. } => "dialog",
-            Self::Alert { .. } => "alertdialog",
-        }
-    }
-
-    /// A bottom sheet with swipe-down on.
-    pub(crate) const fn swipe_dismiss(&self) -> bool {
-        matches!(
-            self,
-            Self::Bottom {
-                swipe: Swipe::Dismiss
-            }
-        )
-    }
-
-    fn described_by(&self) -> Option<AttrValue> {
-        match self {
-            Self::Bottom { .. } => None,
-            Self::Alert { described_by } => Some(described_by.clone()),
-        }
-    }
-}
-
-/// Props of [`Sheet`].
-#[derive(Properties, PartialEq)]
-pub struct SheetProps {
-    /// `data-testid` on the outer `.modal`.
-    pub test_id: AttrValue,
-    /// Id of the app-rendered heading, set on `aria-labelledby`.
-    pub labelled_by: AttrValue,
-    /// The sheet asks to close, after its exit animation (every reason except
-    /// `Programmatic`, unless reduced motion). The app **must** unmount the
-    /// sheet here; it never closes itself. If it stays mounted, it returns to
-    /// open one tick later.
-    pub on_dismiss: Callback<DismissReason>,
-    /// Lets app code (a ✕, Cancel, or a `SheetEscape::Custom` handler) request
-    /// an animated dismissal. Optional: the sheet also provides its handle as
-    /// a context to its header, body and footer.
-    #[prop_or_default]
-    pub handle: SheetHandle,
-    #[prop_or_default]
-    pub variant: SheetVariant,
-    #[prop_or_default]
-    pub height: SheetHeight,
-    #[prop_or_default]
-    pub initial_focus: InitialFocus,
-    #[prop_or_default]
-    pub return_focus: ReturnFocus,
-    #[prop_or_default]
-    pub escape: SheetEscape,
-    /// The app's look on the panel: background, radius, padding, width.
-    #[prop_or_default]
-    pub panel_class: Classes,
-    /// Pinned above the body.
-    #[prop_or_default]
-    pub header: Option<Html>,
-    /// Pinned under the body, inside `.kit-sheet-foot` (nav bar / keyboard padding).
-    #[prop_or_default]
-    pub footer: Option<Html>,
-    /// The scrolling body.
-    pub children: Children,
-}
+pub use guard::{Edits, PendingDismiss};
+pub use props::{SheetProps, SheetVariant, Swipe};
 
 /// Bottom sheet or centred alert. Mount it only while open; see the module docs.
 #[function_component(Sheet)]
@@ -185,6 +87,7 @@ pub fn sheet(props: &SheetProps) -> Html {
     let alive = use_memo((), |_| Cell::new(true));
     let press = use_mut_ref(|| None::<dismiss::Press>);
     let force = use_force_update();
+    let guard = use_memo((), |_| guard::Guard::default());
     let dismisser = Dismisser {
         phase: phase.clone(),
         alive: alive.clone(),
@@ -192,7 +95,15 @@ pub fn sheet(props: &SheetProps) -> Html {
         variant: props.variant.clone(),
         on_dismiss: props.on_dismiss.clone(),
         rerender: Callback::from(move |()| force.force_update()),
+        guard: guard.clone(),
     };
+    // Re-recorded every render, so the guard sees the latest edits and
+    // discard runs the latest on_dismiss.
+    let discard = {
+        let dismisser = dismisser.clone();
+        Callback::from(move |reason| dismisser.request_unguarded(reason))
+    };
+    guard.update(&props.edits, discard);
     // Re-bound every render, so the handle always uses the latest on_dismiss.
     props.handle.bind(dismisser.clone());
     use_effect_with(props.handle.clone(), |handle| {
@@ -221,8 +132,10 @@ pub fn sheet(props: &SheetProps) -> Html {
             let previous = (*previous).clone();
             let background = background::lock(host.as_ref());
             focus::focus_on_open(&panel_ref, &initial_focus);
+            let guard = guard.clone();
             move || {
                 alive.set(false);
+                guard.release();
                 drop(background);
                 focus::focus_on_close(&return_focus.borrow(), previous, host.as_ref());
             }

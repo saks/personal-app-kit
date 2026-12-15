@@ -10,6 +10,7 @@
 
 mod dom;
 mod listeners;
+mod settle;
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -20,7 +21,7 @@ use yew::prelude::*;
 
 use super::SheetVariant;
 use super::Swipe;
-use super::dismiss::{DismissReason, Dismisser, Keyboard, Phase};
+use super::dismiss::{DismissReason, Dismisser, Keyboard, Phase, Question, Request};
 use super::gesture::{DragState, Effect, Gate, Input, Px, step};
 use dom::{DRAG_ATTR, DRAG_VAR, SNAP_ATTR, clear_snap, listen_snap_end, snap_back};
 use listeners::{Listeners, pointer_listeners, touch_listeners};
@@ -99,7 +100,16 @@ impl Drag {
             }
             Effect::Dismiss => {
                 let _ = panel.remove_attribute(SNAP_ATTR);
-                self.dismisser.request(DismissReason::Swipe);
+                match self.dismisser.request(DismissReason::Swipe) {
+                    // The guard stopped it: settle back to the open position.
+                    // A guarded swipe's question shows once the panel settled.
+                    Request::Guarded(Question::AfterSettle(pending)) => {
+                        snap_back(&panel);
+                        settle::ask_after_settle(&self.dismisser, &panel, pending);
+                    }
+                    Request::Guarded(Question::Asked) => snap_back(&panel),
+                    Request::Exiting | Request::Ignored => {}
+                }
                 // The drag transform stays on the panel while exiting, so
                 // `kit-sheet-down` (no `from`) starts from the drag offset.
                 // The attribute stays until unmount, so a sheet that is kept
