@@ -9,7 +9,6 @@ repository.workspace = true
 
 [dependencies]
 kit-core.workspace = true
-chrono.workspace = true
 
 [lints]
 workspace = true

@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use chrono::NaiveDate;
+use jiff::civil::date;
 use kit_core::EnvPrefix;
 
 use super::*;
@@ -35,13 +35,27 @@ fn blank_clock_is_unset() {
 fn clock_parses_local_calendar_day() {
     assert_eq!(
         parse_clock_override(Some(" 2026-08-25 "), "MY_APP_CLOCK").unwrap(),
-        Some(NaiveDate::from_ymd_opt(2026, 8, 25).unwrap())
+        Some(date(2026, 8, 25))
     );
 }
 
 #[test]
 fn clock_rejects_bad_input_and_names_the_variable() {
     for raw in ["August", "2026-13-01", "2026-08"] {
+        let err = parse_clock_override(Some(raw), "MY_APP_CLOCK").unwrap_err();
+        assert_eq!(err.to_string(), "MY_APP_CLOCK must be YYYY-MM-DD", "{raw}");
+    }
+}
+
+#[test]
+fn clock_requires_canonical_yyyy_mm_dd() {
+    for raw in [
+        "2026-8-25",
+        "2026-08-5",
+        "2026-8-5",
+        "+2026-08-25",
+        "-001-01-01",
+    ] {
         let err = parse_clock_override(Some(raw), "MY_APP_CLOCK").unwrap_err();
         assert_eq!(err.to_string(), "MY_APP_CLOCK must be YYYY-MM-DD", "{raw}");
     }

@@ -21,4 +21,5 @@ pub mod query;
 pub mod time;
 
 pub use error::{Error, Result, Retry};
+pub use jiff;
 pub use time::UtcMillis;
