@@ -7,7 +7,9 @@
 use std::fmt;
 use std::str::FromStr;
 
-use chrono::{DateTime, Local, NaiveDate, NaiveDateTime, SecondsFormat, SubsecRound, Utc};
+use jiff::civil::DateTime;
+use jiff::tz::TimeZone;
+use jiff::{Timestamp, civil};
 
 use crate::error::Error;
 
@@ -16,8 +18,13 @@ use crate::error::Error;
 /// `Ord` matches the text order of the stored form only for years 0000–9999:
 /// outside them the year gets a sign and more digits (`+10000-…`, `-0001-…`),
 /// and text comparison no longer follows time.
+///
+/// Wraps [`Timestamp`]. jiff's own `Display` trims the fraction; this type
+/// always prints three millisecond digits. `Timestamp::MAX` is
+/// `9999-12-30T22:00:00.999999999Z`, so a UTC instant on 9999-12-31 does
+/// not parse.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct UtcMillis(DateTime<Utc>);
+pub struct UtcMillis(Timestamp);
 
 /// Offset-less inputs, read as UTC.
 const NAIVE_FORMATS: &[&str] = &[
@@ -29,27 +36,27 @@ const NAIVE_FORMATS: &[&str] = &[
 
 impl UtcMillis {
     pub fn now() -> Self {
-        Self::from(Utc::now())
+        Self::from(Timestamp::now())
     }
 
-    pub fn as_datetime(self) -> DateTime<Utc> {
+    pub fn as_timestamp(self) -> Timestamp {
         self.0
     }
 
     pub fn timestamp_millis(self) -> i64 {
-        self.0.timestamp_millis()
+        self.0.as_millisecond()
     }
 
     /// The calendar day of this instant in the device's local time zone.
-    pub fn local_date(self) -> NaiveDate {
-        self.0.with_timezone(&Local).date_naive()
+    pub fn local_date(self) -> civil::Date {
+        self.0.to_zoned_datetime(TimeZone::system()).date()
     }
 }
 
-/// Truncates to milliseconds, like the stored form.
-impl From<DateTime<Utc>> for UtcMillis {
-    fn from(at: DateTime<Utc>) -> Self {
-        Self(at.trunc_subsecs(3))
+/// Truncates toward the past to milliseconds, like the stored form.
+impl From<Timestamp> for UtcMillis {
+    fn from(at: Timestamp) -> Self {
+        Self(truncate_to_millis(at))
     }
 }
 
@@ -63,27 +70,54 @@ impl FromStr for UtcMillis {
         if raw.is_empty() {
             return Err(Error::EmptyTimestamp);
         }
-        if let Ok(at) = DateTime::parse_from_rfc3339(raw) {
-            return Ok(Self::from(at.with_timezone(&Utc)));
-        }
-        NAIVE_FORMATS
-            .iter()
-            .find_map(|format| NaiveDateTime::parse_from_str(raw, format).ok())
-            .map(|naive| Self::from(naive.and_utc()))
+        parse_instant(raw)
+            .map(Self::from)
             .ok_or(Error::InvalidTimestamp)
     }
 }
 
 impl fmt::Display for UtcMillis {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0.to_rfc3339_opts(SecondsFormat::Millis, true))
+        write!(f, "{}", self.0.strftime("%Y-%m-%dT%H:%M:%S%.3fZ"))
     }
 }
 
 /// The local calendar day of a stored RFC 3339 value; `None` if it isn't one.
-pub fn local_date_of(rfc3339: &str) -> Option<NaiveDate> {
-    let at = DateTime::parse_from_rfc3339(rfc3339).ok()?;
-    Some(at.with_timezone(&Local).date_naive())
+pub fn local_date_of(rfc3339: &str) -> Option<civil::Date> {
+    parse_timestamp(rfc3339).map(|at| UtcMillis::from(at).local_date())
+}
+
+fn truncate_to_millis(at: Timestamp) -> Timestamp {
+    let nanos = at.as_nanosecond();
+    let truncated = nanos.div_euclid(1_000_000) * 1_000_000;
+    Timestamp::from_nanosecond(truncated).unwrap_or(at)
+}
+
+fn parse_instant(raw: &str) -> Option<Timestamp> {
+    if let Some(at) = parse_timestamp(raw) {
+        return Some(at);
+    }
+    NAIVE_FORMATS.iter().find_map(|format| {
+        DateTime::strptime(format, raw)
+            .ok()
+            .and_then(datetime_as_utc)
+    })
+}
+
+fn parse_timestamp(raw: &str) -> Option<Timestamp> {
+    if let Ok(at) = raw.parse() {
+        return Some(at);
+    }
+    if raw.bytes().any(|b| b.is_ascii_lowercase()) {
+        return raw.to_ascii_uppercase().parse().ok();
+    }
+    None
+}
+
+fn datetime_as_utc(dt: DateTime) -> Option<Timestamp> {
+    dt.to_zoned_datetime(TimeZone::UTC)
+        .ok()
+        .map(|zdt| zdt.timestamp())
 }
 
 #[cfg(test)]

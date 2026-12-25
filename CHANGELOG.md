@@ -4,6 +4,23 @@ All kit crates share one version (see `RELEASING.md`). Newest first.
 
 This file starts with the first release. Earlier work is in the git history and the merged PRs.
 
+## v0.4.0
+
+**Breaking** (saks/personal-app-kit#45). Replace chrono with jiff in kit-db. kit-build formats `built_at` from `SystemTime`.
+
+- kit-db `UtcMillis` wraps `jiff::Timestamp` instead of `chrono::DateTime<Utc>`.
+
+  - `as_datetime()` → `as_timestamp() -> Timestamp`
+  - `From<DateTime<Utc>>` → `From<Timestamp>` (still truncates toward the past to milliseconds)
+  - `local_date()`, `local_date_of()`, `parse_clock_override` and `EnvOverrides::clock_date()` return `jiff::civil::Date` instead of `chrono::NaiveDate`
+  - Stored `Display` is unchanged: fixed-width `YYYY-MM-DDTHH:MM:SS.mmmZ`. jiff's `Timestamp` Display trims the fraction; the kit formats with `strftime("%Y-%m-%dT%H:%M:%S%.3fZ")`.
+  - `FromStr` still accepts the previous RFC 3339 and offset-less forms (the parse corpus is frozen from chrono). It also accepts offsets without a colon (`+0000`, `+00`). `9999-12-31T23:59:59.999Z` is now `InvalidTimestamp`: jiff `Timestamp::MAX` is `9999-12-30T22:00:00.999999999Z` so a +26h offset still fits in year 9999.
+  - `kit_db` re-exports `jiff` (`jiff = "1"`). The kit does not enable jiff's `js` feature; the app enables it for wasm.
+
+- kit-build `built_at` uses `std::time::SystemTime`. The `YYYY-MM-DD HH:MM UTC` text is unchanged. No datetime crate.
+
+Migration: bump every kit pin to `v0.4.0`. At `UtcMillis::from` / `as_timestamp` call sites use `jiff::Timestamp` (or `kit_db::jiff::Timestamp`). At `local_date` / `local_date_of` / `clock_date` use `jiff::civil::Date`. Parse stored timestamps as `UtcMillis` as before. Host `Cargo.lock` still contains chrono via `turso_core` / `turso_ext` until Turso moves; the kit no longer depends on chrono itself.
+
 ## v0.3.2
 
 - turso pin `=0.8.3` → `=0.8.4`. kit-db `Error::retry` / `is_busy` re-checked against 0.8.4: `Busy`, `BusySnapshot`, and a `Busy` whose message contains `SQL statements in progress` classify the same way. sea-query `Value` variants kit-db names are unchanged.

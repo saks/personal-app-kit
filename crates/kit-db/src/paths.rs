@@ -8,7 +8,7 @@
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use kit_core::EnvPrefix;
 
 use crate::error::{Error, Result};
@@ -26,15 +26,16 @@ pub fn parse_path_override(raw: Option<&str>) -> Option<PathBuf> {
 
 /// Trimmed `YYYY-MM-DD`. Empty / whitespace is unset. `var` names the
 /// variable in the error.
-pub fn parse_clock_override(raw: Option<&str>, var: &str) -> Result<Option<NaiveDate>> {
+pub fn parse_clock_override(raw: Option<&str>, var: &str) -> Result<Option<Date>> {
     let Some(trimmed) = raw.map(str::trim).filter(|value| !value.is_empty()) else {
         return Ok(None);
     };
-    NaiveDate::parse_from_str(trimmed, "%Y-%m-%d")
-        .map(Some)
-        .map_err(|_| Error::InvalidClock {
+    match Date::strptime("%Y-%m-%d", trimmed) {
+        Ok(date) if date.to_string() == trimmed => Ok(Some(date)),
+        _ => Err(Error::InvalidClock {
             var: var.to_owned(),
-        })
+        }),
+    }
 }
 
 /// The app's override variables, named once from its prefix.
@@ -77,7 +78,7 @@ impl EnvOverrides {
     }
 
     /// `<PREFIX>_CLOCK` as a local calendar day, if set.
-    pub fn clock_date(&self) -> Result<Option<NaiveDate>> {
+    pub fn clock_date(&self) -> Result<Option<Date>> {
         parse_clock_override(std::env::var(&self.clock).ok().as_deref(), &self.clock)
     }
 }

@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use chrono::NaiveDate;
+use jiff::civil::date;
 use kit_core::EnvPrefix;
 
 use super::*;
@@ -35,7 +35,7 @@ fn blank_clock_is_unset() {
 fn clock_parses_local_calendar_day() {
     assert_eq!(
         parse_clock_override(Some(" 2026-08-25 "), "MY_APP_CLOCK").unwrap(),
-        Some(NaiveDate::from_ymd_opt(2026, 8, 25).unwrap())
+        Some(date(2026, 8, 25))
     );
 }
 

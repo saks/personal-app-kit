@@ -13,6 +13,7 @@
 //! That sets `MY_APP_GIT_SHA` (7-char lowercase SHA, or `unknown`) and
 //! `MY_APP_BUILT_AT` (`YYYY-MM-DD HH:MM UTC`) for `env!`.
 
+mod built_at;
 mod git;
 mod sha;
 
@@ -46,7 +47,7 @@ impl BuildInfo {
             .map_or(GitSha::Unknown, GitSha::Known);
         Self {
             sha,
-            built_at: chrono::Utc::now().format("%Y-%m-%d %H:%M UTC").to_string(),
+            built_at: built_at::now_utc_minute(),
             rerun_if_changed: git::rerun_paths(manifest_dir),
         }
     }
