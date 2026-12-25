@@ -346,7 +346,7 @@ pub type TxFuture<'a, T, E> = Pin<Box<dyn Future<Output = Result<T, E>> + Send +
 /// pending until the next statement on any clone of `conn`.
 ///
 /// `BEGIN` while a transaction is already open returns
-/// [`Error::NestedTransaction`]. turso 0.8.3 documents that nested error as
+/// [`Error::NestedTransaction`]. turso 0.8.4 documents that nested error as
 /// unspecified; this matches the string this pin returns. A dangling rollback
 /// from a cancelled transaction is applied before `BEGIN`, so the next
 /// `begin` after a cancel starts a new transaction.
@@ -358,7 +358,7 @@ pub async fn begin(conn: &Conn) -> Result<Transaction<'_>> {
     }
 }
 
-/// turso 0.8.3 documents the nested-transaction error as unspecified. This
+/// turso 0.8.4 documents the nested-transaction error as unspecified. This
 /// pin returns this text from `BEGIN` while a transaction is open.
 fn is_nested_transaction(err: &turso::Error) -> bool {
     err.to_string()

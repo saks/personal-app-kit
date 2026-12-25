@@ -4,6 +4,15 @@ All kit crates share one version (see `RELEASING.md`). Newest first.
 
 This file starts with the first release. Earlier work is in the git history and the merged PRs.
 
+## v0.3.2
+
+- turso pin `=0.8.3` → `=0.8.4`. kit-db `Error::retry` / `is_busy` re-checked against 0.8.4: `Busy`, `BusySnapshot`, and a `Busy` whose message contains `SQL statements in progress` classify the same way. sea-query `Value` variants kit-db names are unchanged.
+
+  Migration: bump every kit pin to `v0.3.2` and the app's `turso` pin to `=0.8.4` in the same PR.
+
+- `rust-version` `1.88` → `1.101` and `rust-toolchain.toml` `1.100` → `1.101`, matching both apps.
+- `Cargo.lock`: dependency updates that come with that pin and toolchain.
+
 ## v0.3.1
 
 Additive (saks/personal-app-kit#46, phase 3 part 1: unsaved-input guard). Detents are not part of this release.
