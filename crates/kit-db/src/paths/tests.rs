@@ -48,6 +48,20 @@ fn clock_rejects_bad_input_and_names_the_variable() {
 }
 
 #[test]
+fn clock_requires_canonical_yyyy_mm_dd() {
+    for raw in [
+        "2026-8-25",
+        "2026-08-5",
+        "2026-8-5",
+        "+2026-08-25",
+        "-001-01-01",
+    ] {
+        let err = parse_clock_override(Some(raw), "MY_APP_CLOCK").unwrap_err();
+        assert_eq!(err.to_string(), "MY_APP_CLOCK must be YYYY-MM-DD", "{raw}");
+    }
+}
+
+#[test]
 fn override_names_come_from_the_prefix() {
     let vars = EnvOverrides::new(&prefix());
     assert_eq!(vars.data_dir_var(), "MY_APP_DATA_DIR");

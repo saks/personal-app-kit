@@ -24,8 +24,8 @@ pub fn parse_path_override(raw: Option<&str>) -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-/// Trimmed `YYYY-MM-DD`. Empty / whitespace is unset. `var` names the
-/// variable in the error.
+/// Trimmed canonical `YYYY-MM-DD` (zero-padded, no sign). Empty /
+/// whitespace is unset. `var` names the variable in the error.
 pub fn parse_clock_override(raw: Option<&str>, var: &str) -> Result<Option<Date>> {
     let Some(trimmed) = raw.map(str::trim).filter(|value| !value.is_empty()) else {
         return Ok(None);

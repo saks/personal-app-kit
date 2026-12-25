@@ -21,7 +21,9 @@ pub(crate) fn format_utc_minute(unix_secs: u64) -> String {
 }
 
 /// Days since the Unix epoch → UTC Gregorian date. Howard Hinnant's
-/// civil-from-days (days counted from 0000-03-01).
+/// civil-from-days (days counted from 0000-03-01). Hand-written so
+/// kit-build stays a tiny build-dep: no datetime crate, and the
+/// workspace wasm32 clippy pass still builds this crate.
 fn civil_from_unix_days(unix_days: i64) -> (i32, u32, u32) {
     let z = unix_days + 719_468;
     let era = if z >= 0 { z } else { z - 146_096 } / 146_097;

@@ -14,7 +14,13 @@ This file starts with the first release. Earlier work is in the git history and 
   - `From<DateTime<Utc>>` → `From<Timestamp>` (still truncates toward the past to milliseconds)
   - `local_date()`, `local_date_of()`, `parse_clock_override` and `EnvOverrides::clock_date()` return `jiff::civil::Date` instead of `chrono::NaiveDate`
   - Stored `Display` is unchanged: fixed-width `YYYY-MM-DDTHH:MM:SS.mmmZ`. jiff's `Timestamp` Display trims the fraction; the kit formats with `strftime("%Y-%m-%dT%H:%M:%S%.3fZ")`.
-  - `FromStr` still accepts the previous RFC 3339 and offset-less forms (the parse corpus is frozen from chrono). It also accepts offsets without a colon (`+0000`, `+00`). `9999-12-31T23:59:59.999Z` is now `InvalidTimestamp`: jiff `Timestamp::MAX` is `9999-12-30T22:00:00.999999999Z` so a +26h offset still fits in year 9999.
+  - `FromStr` still accepts the previous RFC 3339 and offset-less forms (the parse corpus is frozen from chrono). Differences from chrono, all recorded in the corpus:
+
+    - Also accepts: colon-less offsets (`+0000`, `+00`); RFC 9557 `[Zone]` / `[!Zone]` annotations; a comma fraction (`12:00:00,123Z`); offsets with seconds (`+00:00:30`); `+24:00`; a signed expanded year (`+002026-…`); `HH:MM` with an offset (`2026-10-18T12:00Z`); the basic format `20261018T120000Z`. `local_date_of` accepts the same extra RFC 3339 forms.
+    - Rejects more than 9 fractional digits (`…00.1234567891Z`). Leap seconds store as 59 (`2016-12-31T23:59:60Z` → `…23:59:59.000Z`). `9999-12-31T23:59:59.999Z` is `InvalidTimestamp` (`Timestamp::MAX` is `9999-12-30T22:00:00.999999999Z`).
+    - A UTC instant before year 0000 displays as `-001-…` (chrono wrote `-0001-…`). Outside the documented 0000–9999 text-order range.
+
+  - `parse_clock_override` requires canonical `YYYY-MM-DD` (zero-padded, no sign). Chrono `%Y-%m-%d` also accepted `2026-8-25`, `2026-08-5`, `+2026-08-25` and `-001-01-01`.
   - `kit_db` re-exports `jiff` (`jiff = "1"`). The kit does not enable jiff's `js` feature; the app enables it for wasm.
 
 - kit-build `built_at` uses `std::time::SystemTime`. The `YYYY-MM-DD HH:MM UTC` text is unchanged. No datetime crate.

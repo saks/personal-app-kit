@@ -211,7 +211,7 @@ const CORPUS: &[(&str, Expect)] = &[
     // jiff Timestamp::MAX is 9999-12-30T22:00:00.999999999Z (room for a
     // +26h offset). Chrono stored 9999-12-31T23:59:59.999Z; jiff cannot.
     ("9999-12-31T23:59:59.999Z", Expect::Invalid),
-    // jiff accepts RFC 3339 offsets without a colon; chrono did not.
+    // jiff extras: chrono rejected these.
     (
         "2026-10-18T12:00:00.123+0000",
         Expect::Stored("2026-10-18T12:00:00.123Z"),
@@ -219,6 +219,55 @@ const CORPUS: &[(&str, Expect)] = &[
     (
         "2026-10-18T12:00:00.123+00",
         Expect::Stored("2026-10-18T12:00:00.123Z"),
+    ),
+    (
+        "2026-10-18T12:00:00.123Z[UTC]",
+        Expect::Stored("2026-10-18T12:00:00.123Z"),
+    ),
+    (
+        "2026-10-18T05:00:00.123-07:00[America/Vancouver]",
+        Expect::Stored("2026-10-18T12:00:00.123Z"),
+    ),
+    (
+        "2026-10-18T12:00:00.123Z[!UTC]",
+        Expect::Stored("2026-10-18T12:00:00.123Z"),
+    ),
+    (
+        "2026-10-18T12:00:00,123Z",
+        Expect::Stored("2026-10-18T12:00:00.123Z"),
+    ),
+    (
+        "2026-10-18T12:00:00.123+00:00:30",
+        Expect::Stored("2026-10-18T11:59:30.123Z"),
+    ),
+    (
+        "2026-10-18T12:00:00+24:00",
+        Expect::Stored("2026-10-17T12:00:00.000Z"),
+    ),
+    (
+        "+002026-10-18T12:00:00.123Z",
+        Expect::Stored("2026-10-18T12:00:00.123Z"),
+    ),
+    (
+        "2026-10-18T12:00Z",
+        Expect::Stored("2026-10-18T12:00:00.000Z"),
+    ),
+    (
+        "20261018T120000Z",
+        Expect::Stored("2026-10-18T12:00:00.000Z"),
+    ),
+    // chrono accepted 10 fractional digits; jiff does not.
+    ("2026-10-18T12:00:00.1234567891Z", Expect::Invalid),
+    // chrono stored leap seconds as :60; jiff clamps to :59.
+    (
+        "2016-12-31T23:59:60Z",
+        Expect::Stored("2016-12-31T23:59:59.000Z"),
+    ),
+    // chrono Display was `-0001-…`. The `-001-…` form does not parse
+    // back. Outside 0000–9999 text order.
+    (
+        "0000-01-01T00:00:00+01:00",
+        Expect::Stored("-001-12-31T23:00:00.000Z"),
     ),
     ("2026-10-18T12", Expect::Invalid),
     ("2026-10-18", Expect::Invalid),
@@ -247,8 +296,19 @@ fn corpus_matches_and_orders_like_text() {
                 if at.to_string() != *stored {
                     mismatches.push(format!("{raw:?}: stored {}, expect {stored}", at));
                 } else {
-                    assert_eq!(parse(stored), at, "{raw:?}");
-                    parsed.push(at);
+                    // Display of a year before 0000 (`-001-…`) does not parse.
+                    if let Ok(again) = stored.parse::<UtcMillis>() {
+                        assert_eq!(again, at, "{raw:?}");
+                    }
+                    // Ord matches text order for years 0000–9999.
+                    if at
+                        .to_string()
+                        .as_bytes()
+                        .first()
+                        .is_some_and(u8::is_ascii_digit)
+                    {
+                        parsed.push(at);
+                    }
                 }
             }
             (Ok(at), expect) => {
@@ -336,6 +396,10 @@ fn local_date_of_matches_the_type_and_rejects_garbage() {
     let at = parse("2026-10-18T12:00:00.000Z");
     assert_eq!(local_date_of(&at.to_string()), Some(at.local_date()));
     assert_eq!(local_date_of("nope"), None);
+    assert_eq!(
+        local_date_of("2026-10-18T12:00:00.000Z[UTC]"),
+        Some(at.local_date())
+    );
     let noon = local_date_of("2026-06-15T12:00:00Z").unwrap();
     let day = jiff::civil::date(2026, 6, 15);
     let days = noon.since(day).expect("dates in range").get_days();

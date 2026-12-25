@@ -90,7 +90,15 @@ pub fn local_date_of(rfc3339: &str) -> Option<civil::Date> {
 fn truncate_to_millis(at: Timestamp) -> Timestamp {
     let nanos = at.as_nanosecond();
     let truncated = nanos.div_euclid(1_000_000) * 1_000_000;
-    Timestamp::from_nanosecond(truncated).unwrap_or(at)
+    // Timestamp::MIN/MAX leave room for a ±26h offset, so truncating an
+    // in-range instant stays in range and `from_nanosecond` cannot fail.
+    // Clamp to a bound rather than keep sub-millisecond precision if that
+    // ever changes.
+    Timestamp::from_nanosecond(truncated).unwrap_or(if truncated < 0 {
+        Timestamp::MIN
+    } else {
+        Timestamp::MAX
+    })
 }
 
 fn parse_instant(raw: &str) -> Option<Timestamp> {
