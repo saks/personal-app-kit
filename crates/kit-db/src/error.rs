@@ -72,7 +72,7 @@ impl Error {
     /// `Some` when retrying at that level can succeed.
     ///
     /// `Busy` (a lock, or sync apply / checkpoint) is [`Retry::Statement`].
-    /// `BusySnapshot` is [`Retry::Transaction`]: turso 0.8.3 leaves the
+    /// `BusySnapshot` is [`Retry::Transaction`]: turso 0.8.4 leaves the
     /// snapshot stale until the transaction rolls back. A `Busy` message
     /// containing `SQL statements in progress` is `None`. That is
     /// same-connection misuse, and waiting does not finish the other
@@ -98,7 +98,7 @@ impl Error {
     }
 }
 
-/// turso 0.8.3 maps `LimboError::StatementsInProgress` onto `Error::Busy`
+/// turso 0.8.4 maps `LimboError::StatementsInProgress` onto `Error::Busy`
 /// with the suffix `{op} - SQL statements in progress`.
 fn statements_in_progress(msg: &str) -> bool {
     msg.to_lowercase().contains("sql statements in progress")
@@ -106,7 +106,7 @@ fn statements_in_progress(msg: &str) -> bool {
 
 /// Text busy from paths that do not return typed `turso::Error::Busy`.
 ///
-/// turso 0.8.3 `sync.rs` `is_sync_busy_error` matches `Error::Error` whose
+/// turso 0.8.4 `sync.rs` `is_sync_busy_error` matches `Error::Error` whose
 /// message contains `Database is busy`. `turso_sync_engine` `database_tape.rs`
 /// returns `database is busy` for `StepResult::Busy`. The SyncBusy gate
 /// returns typed `Busy("database is locked")` and does not use this.

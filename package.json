@@ -1,6 +1,6 @@
 {
   "name": "@saks/kit-e2e",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "private": true,
   "description": "Shared WebdriverIO harness for the kit's Tauri apps: config factory, embedded tauri-service, DOM/viewport/clock helpers and the local tursodb lookup.",
   "repository": "github:saks/personal-app-kit",
