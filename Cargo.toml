@@ -9,7 +9,7 @@ resolver = "3"
 version = "0.3.1"
 edition = "2024"
 # Edition 2024 plus let-chains, which the apps' build.rs already uses.
-rust-version = "1.88"
+rust-version = "1.101"
 publish = false
 repository = "https://github.com/saks/personal-app-kit"
 
@@ -18,7 +18,7 @@ kit-core = { path = "crates/kit-core" }
 kit-sync-types = { path = "crates/kit-sync-types" }
 # kit-db (host only). turso is pinned exactly: both apps' replicas and
 # kit-db's busy classification depend on 0.8.3 behaviour.
-turso = { version = "=0.8.3", default-features = false }
+turso = { version = "=0.8.4", default-features = false }
 sea-query = { version = "1", default-features = false, features = ["backend-sqlite", "thread-safe"] }
 thiserror = "2"
 tracing = "0.1"
